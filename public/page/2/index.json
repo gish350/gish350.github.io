@@ -12,12 +12,8 @@
         
         
     
-        
-        
-        
-    
-    "articles": [{"date":"0001-01-01","image":"","imageAlt":"","link":"http://localhost:1313/manifest/index.json","summary":"","tags":[],"title":"Manifest"},{"date":"0001-01-01","image":"","imageAlt":"","link":"http://localhost:1313/search/","summary":"","tags":[],"title":"Search"}],
-    "test": "Sphinx   Анализ AgentTesla   Организация виртуальной лаборатории с использованием KVM         Manifest   Search   ",
+    "articles": [{"date":"0001-01-01","image":"","imageAlt":"","link":"http://localhost:46641/search/","summary":"","tags":[],"title":"Search"}],
+    "test": "Analyzing Sphinx Zbot   Анализ AgentTesla   Организация виртуальной лаборатории с использованием KVM      Manifest   Search   ",
     "page": "2",
     "next": ""
 }
