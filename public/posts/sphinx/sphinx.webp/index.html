@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html class="" lang="ru"><head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
+    
+    <meta name="robots" content="noai, noimageai">
+    <meta name="viewport" content="width=device-width" />
+    <meta http-equiv="Content-Type" content="text/html;charset=UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=7" />
+
+    <link
+    rel="icon"
+    href='/smile.png'
+/>
+<link
+    rel="shortcut icon"
+    href='/smile.png'
+    type="image/x-icon"
+/>
+<link
+    rel="apple-touch-icon"
+    href='/smile.png'
+/>
+
+    <link
+        rel="icon"
+        href='/smile.png'
+        type="image/svg+xml"
+    />
+
+<title>
+        
+        gish350 malware blog
+    </title>
+
+    
+    <link href="/symbols-nerd-font/symbols-nerd-font.css" rel="stylesheet" integrity="sha512-lydow8GLOLlYNOtHlksNCmGWWCBsbIEtikXpHzfWqx78HLlyQZHOzyLwPpKol4Th6aCwLUXOfODVYgwrd3nwKQ=="/>
+    <link href="/jetbrains-mono/jetbrains-mono.css" rel="stylesheet" integrity="sha512-tJxlgL6v1Y7kFf+qB8SloaAMKnOAw6WouknxXtIjkBux9Y/9aX81EUWOJO8c/3l98DmjG8brr4to7zaez606Fg=="/>
+
+    
+    
+    <link type="text/css" rel="stylesheet" href=http://localhost:1313/css/styles.21ea3397bda9d50d5dc0c07a9b009080b1c73f591a2d7f6f4648b86eb218ccbae443935b6face14fa75e7adc9207872f3823fb9f34191ca87a529977e9f14efa.css integrity="sha512-Ieozl72p1Q1dwMB6mwCQgLHHP1kaLX9vRki4brIYzLrkQ5Nbb6zhT6deetySB4cvOCP7nzQZHKh6Upl36fFO&#43;g==" /><style>
+  body {
+    background-color: #11141a !important;
+    font-family: "MS Sans Serif", "Arial", sans-serif !important;
+    color: #ffffff !important;
+  }
+
+
+  .post-preview, .article-card, article, .post-content {
+    background: #c0c0c0 !important;
+    color: #000000 !important;
+    padding: 15px !important;
+    margin-bottom: 25px !important;
+    border-top: 2px solid #ffffff !important;
+    border-left: 2px solid #ffffff !important;
+    border-right: 2px solid #808080 !important;
+    border-bottom: 2px solid #808080 !important;
+    box-shadow: 5px 5px 0px rgba(0, 0, 0, 0.4) !important;
+  }
+
+
+  .title, h1.title {
+    font-family: "Times New Roman", Times, serif !important;
+    font-size: 32px !important;
+    font-weight: bold !important;
+    font-style: italic !important;
+    color: #000080 !important;
+    text-shadow: 2px 2px 0px #808080 !important;
+  }
+
+  h1:not(.title), h2, h3, .post-title, .post-title a, h2 a {
+    font-family: "Arial", sans-serif !important;
+    font-size: 20px !important;
+    font-weight: bold !important;
+    color: #0000ee !important;
+    text-decoration: underline !important;
+  }
+
+  .post-title a:visited, h2 a:visited { color: #551a8b !important; }
+  .post-title a:hover, h2 a:hover { color: #ff0000 !important; }
+
+
+  p, .post-summary, .post-preview li, article li, .post-content li {
+    font-family: "MS Sans Serif", "Arial", sans-serif !important;
+    font-size: 14px !important;
+    color: #000000 !important;
+  }
+
+  .post-preview .muted, .post-meta, .meta {
+    color: #404040 !important;
+  } 
+
+ 
+  .post-preview ul, article ul, .post-content ul {
+    list-style-type: disc !important;
+    padding-left: 25px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .post-preview ol, article ol, .post-content ol {
+    list-style-type: decimal !important;
+    padding-left: 25px !important;
+    margin-bottom: 10px !important;
+  }
+
+
+  nav, .nav, .menu, #menu, .navigation-links {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important; 
+    width: 100% !important;
+    max-width: 600px !important;
+    gap: 4px !important;
+    margin-top: 10px !important;
+  }
+
+  nav a, .nav a, .menu a, #menu a, .navigation-links a {
+    flex: 1 !important;
+    display: block !important;
+    text-align: center !important;
+    padding: 6px 10px !important;
+    font-family: "Arial", sans-serif !important;
+    font-size: 13px !important;
+    font-weight: bold !important;
+    text-transform: uppercase !important;
+    text-decoration: none !important;
+    letter-spacing: 1px !important;
+    color: #ffd700 !important;
+    text-shadow: 1px 1px 0px #000000 !important;
+    background: linear-gradient(to bottom, #4a75a0 0%, #294666 40%, #172a3f 45%, #0b1521 100%) !important;
+    border: 1px solid #050a10 !important;
+    box-shadow:
+      inset 0px 1px 0px rgba(255, 255, 255, 0.4),
+      inset 1px 0px 0px rgba(255, 255, 255, 0.2),
+      inset -1px -1px 0px rgba(0, 0, 0, 0.6),
+      0px 2px 3px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  nav a:hover, .nav a:hover, .menu a:hover, #menu a:hover {
+    background: linear-gradient(to bottom, #5b8cb1 0%, #345880 40%, #1f3752 45%, #122233 100%) !important;
+    color: #ffffff !important;
+  }
+
+  nav a:active, .nav a:active, .menu a:active, #menu a:active {
+    background: linear-gradient(to bottom, #0b1521 0%, #172a3f 100%) !important;
+    box-shadow: inset 0px 2px 4px rgba(0, 0, 0, 0.8) !important;
+    padding-top: 7px !important;
+    padding-bottom: 5px !important;
+  }
+
+ 
+  .post-preview > a:last-child,
+  .read-more {
+    display: inline-block !important;
+    text-decoration: none !important;
+    font-family: "Arial", sans-serif !important;
+    font-size: 11px !important;
+    font-weight: bold !important;
+    text-transform: uppercase !important;
+    letter-spacing: 1px !important;
+    padding: 4px 12px !important;
+    margin-top: 15px !important;
+    color: #000000 !important;
+    background-color: #883838 !important;
+    border-top: 2px solid #916666 !important;
+    border-left: 2px solid #ffffff !important;
+    border-right: 2px solid #808080 !important;
+    border-bottom: 2px solid #808080 !important;
+    cursor: pointer !important;
+  }
+
+  .post-preview > a:last-child:hover, .read-more:hover {
+    background-color: #d4d4d4 !important;
+  }
+
+  .post-preview > a:last-child:active, .read-more:active {
+    border-top: 2px solid #808080 !important;
+    border-left: 2px solid #808080 !important;
+    border-right: 2px solid #ffffff !important;
+    border-bottom: 2px solid #ffffff !important;
+    padding-top: 5px !important;
+    padding-bottom: 3px !important;
+  }
+
+  blockquote, .blockquote, .callout, [class*="tip"], [class*="note"] {
+    background-color: #c0c0c0 !important;
+    border: 2px inset #ffffff !important;
+    padding: 10px 15px !important;
+    margin: 15px 0 !important;
+    font-family: "MS Sans Serif", "Arial", sans-serif !important;
+    color: #000000 !important;
+  }
+
+  blockquote p:first-child, .callout-title {
+    font-weight: bold !important;
+    color: #000080 !important;
+    margin-bottom: 5px !important;
+  }
+
+
+  .logo-frame, img[src*="smile.png"], .site-logo {
+    display: block !important;
+    width: 60px !important;
+    height: 120px !important;
+    object-fit: cover !important; 
+    margin: 10px !important;
+    border: 7px solid #5a3d28 !important;
+    border-image: linear-gradient(135deg, #8b5a2b 0%, #5a3d28 40%, #3e271a 50%, #5a3d28 60%, #8b5a2b 100%) 10 !important;
+    box-shadow:
+      inset 3px 3px 5px rgba(0, 0, 0, 0.8),
+      inset -3px -3px 5px rgba(0, 0, 0, 0.5),
+      4px 4px 0px rgba(0, 0, 0, 0.4) !important;
+    image-rendering: pixelated !important;
+  }
+
+ 
+  .post-content a, article p a, article li a, main p a, main li a {
+    color: #0000ee !important;
+    text-decoration: underline !important;
+    display: inline !important;
+    overflow-wrap: break-word !important; 
+  }
+
+  .post-content a:hover, article p a:hover, article li a:hover {
+    color: #ff0000 !important;
+  }
+
+  .post-content a:visited, article p a:visited, article li a:visited {
+    color: #551a8b !important;
+  }
+
+
+  footer, .footer, #footer {
+    font-family: "Arial", sans-serif !important;
+    background: #c0c0c0 !important;
+    border-top: 2px solid #808080 !important;
+    color: #404040 !important;
+    padding: 10px 0 !important;
+    font-size: 12px !important;
+  }
+</style>
+<meta name="author" content="WhyNot Inc." />
+
+    
+    
+        <meta name="description" content="" />
+    
+
+<meta property="og:site_name"
+    content='gish350 malware blog' />
+
+    <meta property="og:title" content="" />
+    <meta property="og:type" content="article" />
+    
+    <meta
+        property="article:author" content="WhyNot Inc." />
+    <meta
+        property="article:published_time"
+        content='0001-01-01T00:00:00Z&#43;0000' />
+    
+    <meta property="og:url" content="http://localhost:1313/posts/sphinx/sphinx.webp/" />
+    
+    
+    <meta property="og:image"
+        content="http://localhost:1313/smile.png" />
+    
+        <meta property="og:description" content="" />
+    
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta property="twitter:domain"
+      content='localhost:1313'
+/>
+<meta property="twitter:url" content="http://localhost:1313/posts/sphinx/sphinx.webp/" />
+
+
+    <meta name="twitter:title" content="" />
+    
+    
+    
+    <meta name="twitter:image"
+        content="http://localhost:1313/smile.png" />
+    
+        <meta name="twitter:description" content="" />
+    
+
+<link rel="manifest" href="/manifest/index.json" />
+</head>
+
+
+<body>
+        <div id="baseContainer">
+
+
+<header class="" style="background-image: url('/images/headers/header1.webp'); background-size: cover; background-position: center;">
+<div class="titleAndSearchContainer">
+        <div id="titleContainer">
+            
+                <a class="unstyledLink" href="/">
+                    <img src='/smile.png' alt='Logo'/>
+                </a>
+            
+            <div class="rightOfLogo">
+                <div class="titleAndHamburger">
+                    <h1>
+                        <a class="unstyledLink" href="/">gish350 malware blog</a>
+                        
+                    </h1>
+                    
+                </div>
+                <div id="wide_nav"><nav>
+    
+    <ul id="main-nav">
+        <li><a href="/">Home</a></li>
+        
+            <li><a href="/posts/">Posts</a></li>
+        
+        
+        
+        
+        
+        
+            <li><a href="/about/">About</a></li>
+        
+        
+            <li><a href="/tags/">Tags</a></li>
+        
+        
+    </ul>
+</nav>
+</div>
+            </div>
+        </div>
+        
+    </div>
+    <div id="links">
+        
+        
+        <a
+    
+        rel="noreferrer"
+    
+    target="_blank"
+    class="nerdlink"
+    href="https://github.com/gish350">
+    
+    
+        &#xf09b;
+    
+    <span>
+        GitHub
+    </span>
+</a>
+<a
+    
+        rel="noreferrer"
+    
+    target="_blank"
+    class="nerdlink"
+    href="mailto:a.tseeganov@gmail.com">
+    
+    
+        &#xf6ed;
+    
+    <span>
+        email
+    </span>
+</a>
+
+    </div>
+    
+
+
+
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-7D005ME6KK"></script>
+<script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    
+    gtag('config', 'G-7D005ME6KK');
+</script>
+
+</header>
+<div id="contentContainer">
+                <div id="content">
+                    <main>
+<article class="card single">
+    
+        <h1></h1>
+    
+    
+        <p class="date">
+            <span title='Date'> </span>
+    0001-01-01
+
+</p>
+    
+    
+    
+    
+    <div></div>
+</article>
+
+
+
+    <script
+        defer
+        src="https://example.com/js/commento.js"
+        data-no-fonts="true"
+    ></script>
+    <div id="commento"></div>
+
+
+
+
+                    </main><footer>
+    <hr />
+
+<p><small>
+        2026 &copy; Far Eastern Systems
+    </small></p>
+    <p><small>
+        
+    </small></p>
+</footer>
+</div>
+            </div>
+        </div>
+    
+        <script
+            async
+            defer
+            data-domain="example.com"
+            src="https://something.com/..."
+        ></script>
+    
+
+
+    
+        <script
+            async
+            defer
+            data-website-id="example-tracking-code"
+            src="https://something.com/..."
+        ></script>
+    
+
+
+</body>
+</html>
