@@ -12,7 +12,7 @@
         
         
     
-    "articles": [{"date":"0001-01-01","image":"","imageAlt":"","link":"http://localhost:46641/search/","summary":"","tags":[],"title":"Search"}],
+    "articles": [{"date":"0001-01-01","image":"","imageAlt":"","link":"http://localhost:1313/search/","summary":"","tags":[],"title":"Search"}],
     "test": "Analyzing Sphinx Zbot   Анализ AgentTesla   Организация виртуальной лаборатории с использованием KVM      Manifest   Search   ",
     "page": "2",
     "next": ""

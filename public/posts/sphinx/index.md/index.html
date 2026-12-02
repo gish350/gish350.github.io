@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html class="" lang="ru"><head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
+    
+    <meta name="robots" content="noai, noimageai">
+    <meta name="viewport" content="width=device-width" />
+    <meta http-equiv="Content-Type" content="text/html;charset=UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=7" />
+
+    <link
+    rel="icon"
+    href='/smile.png'
+/>
+<link
+    rel="shortcut icon"
+    href='/smile.png'
+    type="image/x-icon"
+/>
+<link
+    rel="apple-touch-icon"
+    href='/smile.png'
+/>
+
+    <link
+        rel="icon"
+        href='/smile.png'
+        type="image/svg+xml"
+    />
+
+<title>
+        
+            Analyzing Sphinx Zbot  &ndash;
+        
+        gish350 malware blog
+    </title>
+
+    
+    <link href="/symbols-nerd-font/symbols-nerd-font.css" rel="stylesheet" integrity="sha512-lydow8GLOLlYNOtHlksNCmGWWCBsbIEtikXpHzfWqx78HLlyQZHOzyLwPpKol4Th6aCwLUXOfODVYgwrd3nwKQ=="/>
+    <link href="/jetbrains-mono/jetbrains-mono.css" rel="stylesheet" integrity="sha512-tJxlgL6v1Y7kFf+qB8SloaAMKnOAw6WouknxXtIjkBux9Y/9aX81EUWOJO8c/3l98DmjG8brr4to7zaez606Fg=="/>
+
+    
+    
+    <link type="text/css" rel="stylesheet" href=http://localhost:1313/css/styles.21ea3397bda9d50d5dc0c07a9b009080b1c73f591a2d7f6f4648b86eb218ccbae443935b6face14fa75e7adc9207872f3823fb9f34191ca87a529977e9f14efa.css integrity="sha512-Ieozl72p1Q1dwMB6mwCQgLHHP1kaLX9vRki4brIYzLrkQ5Nbb6zhT6deetySB4cvOCP7nzQZHKh6Upl36fFO&#43;g==" /><style>
+  body {
+    background-color: #11141a !important;
+    font-family: "MS Sans Serif", "Arial", sans-serif !important;
+    color: #ffffff !important;
+  }
+
+
+  .post-preview, .article-card, article, .post-content {
+    background: #c0c0c0 !important;
+    color: #000000 !important;
+    padding: 15px !important;
+    margin-bottom: 25px !important;
+    border-top: 2px solid #ffffff !important;
+    border-left: 2px solid #ffffff !important;
+    border-right: 2px solid #808080 !important;
+    border-bottom: 2px solid #808080 !important;
+    box-shadow: 5px 5px 0px rgba(0, 0, 0, 0.4) !important;
+  }
+
+
+  .title, h1.title {
+    font-family: "Times New Roman", Times, serif !important;
+    font-size: 32px !important;
+    font-weight: bold !important;
+    font-style: italic !important;
+    color: #000080 !important;
+    text-shadow: 2px 2px 0px #808080 !important;
+  }
+
+  h1:not(.title), h2, h3, .post-title, .post-title a, h2 a {
+    font-family: "Arial", sans-serif !important;
+    font-size: 20px !important;
+    font-weight: bold !important;
+    color: #0000ee !important;
+    text-decoration: underline !important;
+  }
+
+  .post-title a:visited, h2 a:visited { color: #551a8b !important; }
+  .post-title a:hover, h2 a:hover { color: #ff0000 !important; }
+
+
+  p, .post-summary, .post-preview li, article li, .post-content li {
+    font-family: "MS Sans Serif", "Arial", sans-serif !important;
+    font-size: 14px !important;
+    color: #000000 !important;
+  }
+
+  .post-preview .muted, .post-meta, .meta {
+    color: #404040 !important;
+  } 
+
+ 
+  .post-preview ul, article ul, .post-content ul {
+    list-style-type: disc !important;
+    padding-left: 25px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .post-preview ol, article ol, .post-content ol {
+    list-style-type: decimal !important;
+    padding-left: 25px !important;
+    margin-bottom: 10px !important;
+  }
+
+
+  nav, .nav, .menu, #menu, .navigation-links {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important; 
+    width: 100% !important;
+    max-width: 600px !important;
+    gap: 4px !important;
+    margin-top: 10px !important;
+  }
+
+  nav a, .nav a, .menu a, #menu a, .navigation-links a {
+    flex: 1 !important;
+    display: block !important;
+    text-align: center !important;
+    padding: 6px 10px !important;
+    font-family: "Arial", sans-serif !important;
+    font-size: 13px !important;
+    font-weight: bold !important;
+    text-transform: uppercase !important;
+    text-decoration: none !important;
+    letter-spacing: 1px !important;
+    color: #ffd700 !important;
+    text-shadow: 1px 1px 0px #000000 !important;
+    background: linear-gradient(to bottom, #4a75a0 0%, #294666 40%, #172a3f 45%, #0b1521 100%) !important;
+    border: 1px solid #050a10 !important;
+    box-shadow:
+      inset 0px 1px 0px rgba(255, 255, 255, 0.4),
+      inset 1px 0px 0px rgba(255, 255, 255, 0.2),
+      inset -1px -1px 0px rgba(0, 0, 0, 0.6),
+      0px 2px 3px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  nav a:hover, .nav a:hover, .menu a:hover, #menu a:hover {
+    background: linear-gradient(to bottom, #5b8cb1 0%, #345880 40%, #1f3752 45%, #122233 100%) !important;
+    color: #ffffff !important;
+  }
+
+  nav a:active, .nav a:active, .menu a:active, #menu a:active {
+    background: linear-gradient(to bottom, #0b1521 0%, #172a3f 100%) !important;
+    box-shadow: inset 0px 2px 4px rgba(0, 0, 0, 0.8) !important;
+    padding-top: 7px !important;
+    padding-bottom: 5px !important;
+  }
+
+ 
+  .post-preview > a:last-child,
+  .read-more {
+    display: inline-block !important;
+    text-decoration: none !important;
+    font-family: "Arial", sans-serif !important;
+    font-size: 11px !important;
+    font-weight: bold !important;
+    text-transform: uppercase !important;
+    letter-spacing: 1px !important;
+    padding: 4px 12px !important;
+    margin-top: 15px !important;
+    color: #000000 !important;
+    background-color: #883838 !important;
+    border-top: 2px solid #916666 !important;
+    border-left: 2px solid #ffffff !important;
+    border-right: 2px solid #808080 !important;
+    border-bottom: 2px solid #808080 !important;
+    cursor: pointer !important;
+  }
+
+  .post-preview > a:last-child:hover, .read-more:hover {
+    background-color: #d4d4d4 !important;
+  }
+
+  .post-preview > a:last-child:active, .read-more:active {
+    border-top: 2px solid #808080 !important;
+    border-left: 2px solid #808080 !important;
+    border-right: 2px solid #ffffff !important;
+    border-bottom: 2px solid #ffffff !important;
+    padding-top: 5px !important;
+    padding-bottom: 3px !important;
+  }
+
+  blockquote, .blockquote, .callout, [class*="tip"], [class*="note"] {
+    background-color: #c0c0c0 !important;
+    border: 2px inset #ffffff !important;
+    padding: 10px 15px !important;
+    margin: 15px 0 !important;
+    font-family: "MS Sans Serif", "Arial", sans-serif !important;
+    color: #000000 !important;
+  }
+
+  blockquote p:first-child, .callout-title {
+    font-weight: bold !important;
+    color: #000080 !important;
+    margin-bottom: 5px !important;
+  }
+
+
+  .logo-frame, img[src*="smile.png"], .site-logo {
+    display: block !important;
+    width: 60px !important;
+    height: 120px !important;
+    object-fit: cover !important; 
+    margin: 10px !important;
+    border: 7px solid #5a3d28 !important;
+    border-image: linear-gradient(135deg, #8b5a2b 0%, #5a3d28 40%, #3e271a 50%, #5a3d28 60%, #8b5a2b 100%) 10 !important;
+    box-shadow:
+      inset 3px 3px 5px rgba(0, 0, 0, 0.8),
+      inset -3px -3px 5px rgba(0, 0, 0, 0.5),
+      4px 4px 0px rgba(0, 0, 0, 0.4) !important;
+    image-rendering: pixelated !important;
+  }
+
+ 
+  .post-content a, article p a, article li a, main p a, main li a {
+    color: #0000ee !important;
+    text-decoration: underline !important;
+    display: inline !important;
+    overflow-wrap: break-word !important; 
+  }
+
+  .post-content a:hover, article p a:hover, article li a:hover {
+    color: #ff0000 !important;
+  }
+
+  .post-content a:visited, article p a:visited, article li a:visited {
+    color: #551a8b !important;
+  }
+
+
+  footer, .footer, #footer {
+    font-family: "Arial", sans-serif !important;
+    background: #c0c0c0 !important;
+    border-top: 2px solid #808080 !important;
+    color: #404040 !important;
+    padding: 10px 0 !important;
+    font-size: 12px !important;
+  }
+</style>
+<meta name="author" content="WhyNot Inc." />
+
+    
+    
+        <meta name="description" content=" definitely showing its age, dissecting an old-school sample from 2015 like this is one of the best sandboxes for anyone getting into malware analysis. You get a clean, unobstructed look at raw WinAPI fundamentals, inter-process communication, classic cryptography, and low-level hooking.
+NSIS Installer 07ff5290bca33bcd25f479f468f9a0c0371b3aac25dc5bb846b55ba60ca658ed/ ├── $PLUGINSDIR │ └── System.dll ├── IdolConservancyCapstan ├── [NSIS].nsi ├── sirrah.dll └── support_female.png Infection chain ┌───────────────────────────────────────────────┐ │ NSIS Installer │ │ (Original Sample) │ └───────────────────────────────────────────────┘ │ │ calls export ∨ ┌───────────────────────────────────────────────┐ │ sirrah." />
+    
+
+<meta property="og:site_name"
+    content='gish350 malware blog' />
+
+    <meta property="og:title" content="Analyzing Sphinx Zbot" />
+    <meta property="og:type" content="article" />
+    
+    <meta
+        property="article:author" content="WhyNot Inc." />
+    <meta
+        property="article:published_time"
+        content='2026-10-11T11:33:23Z&#43;1000' />
+    
+    <meta property="og:url" content="http://localhost:1313/posts/sphinx/index.md/" />
+    
+    
+    <meta property="og:image"
+        content="http://localhost:1313/smile.png" />
+    
+        <meta property="og:description" content="While Sphinx Zbot is definitely showing its age, dissecting an old-school sample from 2015 like this is one of the best sandboxes for anyone getting into malwar" />
+    
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta property="twitter:domain"
+      content='localhost:1313'
+/>
+<meta property="twitter:url" content="http://localhost:1313/posts/sphinx/index.md/" />
+
+
+    <meta name="twitter:title" content="Analyzing Sphinx Zbot" />
+    
+    
+    
+    <meta name="twitter:image"
+        content="http://localhost:1313/smile.png" />
+    
+        <meta name="twitter:description" content="While Sphinx Zbot is definitely showing its age, dissecting an old-school sample from 2015 like this is one of the best sandboxes for anyone getting into malwar" />
+    
+
+<link rel="manifest" href="/manifest/index.json" />
+</head>
+
+
+<body>
+        <div id="baseContainer">
+
+
+<header class="" style="background-image: url('/images/headers/header1.webp'); background-size: cover; background-position: center;">
+<div class="titleAndSearchContainer">
+        <div id="titleContainer">
+            
+                <a class="unstyledLink" href="/">
+                    <img src='/smile.png' alt='Logo'/>
+                </a>
+            
+            <div class="rightOfLogo">
+                <div class="titleAndHamburger">
+                    <h1>
+                        <a class="unstyledLink" href="/">gish350 malware blog</a>
+                        
+                    </h1>
+                    
+                </div>
+                <div id="wide_nav"><nav>
+    
+    <ul id="main-nav">
+        <li><a href="/">Home</a></li>
+        
+            <li><a href="/posts/">Posts</a></li>
+        
+        
+        
+        
+        
+        
+            <li><a href="/about/">About</a></li>
+        
+        
+            <li><a href="/tags/">Tags</a></li>
+        
+        
+    </ul>
+</nav>
+</div>
+            </div>
+        </div>
+        
+    </div>
+    <div id="links">
+        
+        
+        <a
+    
+        rel="noreferrer"
+    
+    target="_blank"
+    class="nerdlink"
+    href="https://github.com/gish350">
+    
+    
+        &#xf09b;
+    
+    <span>
+        GitHub
+    </span>
+</a>
+<a
+    
+        rel="noreferrer"
+    
+    target="_blank"
+    class="nerdlink"
+    href="mailto:a.tseeganov@gmail.com">
+    
+    
+        &#xf6ed;
+    
+    <span>
+        email
+    </span>
+</a>
+
+    </div>
+    
+
+
+
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-7D005ME6KK"></script>
+<script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    
+    gtag('config', 'G-7D005ME6KK');
+</script>
+
+</header>
+<div id="contentContainer">
+                <div id="content">
+                    <main>
+<article class="card single">
+    
+        <h1>Analyzing Sphinx Zbot</h1>
+    
+    
+        <p class="date">
+            <span title='Date'> </span>
+    2026-10-11
+
+</p>
+    
+    
+    
+    
+    <div><p>While Sphinx Zbot is definitely showing its age, dissecting an old-school sample from 2015 like this is one of the best sandboxes for anyone getting into malware analysis. You get a clean, unobstructed look at raw WinAPI fundamentals, inter-process communication, classic cryptography, and low-level hooking.</p>
+<p><img src="/sphinx.webp" alt="main"></p>
+<h1 id="nsis-installer">NSIS Installer</h1>
+<pre tabindex="0"><code>07ff5290bca33bcd25f479f468f9a0c0371b3aac25dc5bb846b55ba60ca658ed/
+├── $PLUGINSDIR
+│   └── System.dll
+├── IdolConservancyCapstan
+├── [NSIS].nsi
+├── sirrah.dll
+└── support_female.png
+</code></pre><h1 id="infection-chain">Infection chain</h1>
+<pre tabindex="0"><code>                                                                        ┌───────────────────────────────────────────────┐
+                                                                        │                NSIS Installer                 │
+                                                                        │               (Original Sample)               │
+                                                                        └───────────────────────────────────────────────┘
+                                                                          │
+                                                                          │ calls export
+                                                                          ∨
+                                                                        ┌───────────────────────────────────────────────┐
+                                                                        │            sirrah.dll -&gt; chimney()            │
+                                                                        └───────────────────────────────────────────────┘
+                                                                          │
+                                                                          │ unpacks
+                                                                          ∨
+┌────────────────────────────────────────────────┐                      ┌───────────────────────────────────────────────┐
+│       \C:\Windows\SysWOw64\explorer.exe        │                      │                                               │
+│                    (Polipo)                    │  process hollowing   │                NSIS Installer                 │
+│ -command line: socksParentProxy=localhost:9050 │ &lt;─────────────────── │                (child process)                │
+└────────────────────────────────────────────────┘                      └───────────────────────────────────────────────┘
+                                                                          │
+                                                                          │ process hollowing
+                                                                          ∨
+                                                                        ┌───────────────────────────────────────────────┐
+                                                                        │ C:\Windows\SysWOw64\explorer.exe\explorer.exe │
+                                                                        │                     (Tor)                     │
+                                                                        └───────────────────────────────────────────────┘
+</code></pre><p><em>Figure 1. Zeus Sphinx Infection Chain</em></p>
+<h1 id="execution-flow">Execution flow</h1>
+<h2 id="sirrahdllchimney">sirrah.dll!Chimney`</h2>
+<p>The export <strong>Chimney</strong> is the heart of the loader.</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">void</span> <span style="color:#66d9ef">__cdecl</span> <span style="color:#a6e22e">Chimney</span>(undefined4 param_1, <span style="color:#66d9ef">int</span> foreign_key,
+</span></span><span style="display:flex;"><span>                     undefined4 param_3, <span style="color:#66d9ef">char</span> <span style="color:#f92672">*</span>param_4, <span style="color:#66d9ef">int</span> param_5)
+</span></span></code></pre></div><p><strong>param_4</strong> is a key material, <em><strong>foreign_key</strong></em> is a secondary key, and <strong>param_5</strong> is a PID (passed later to <strong>OpenProcess</strong>-like logic). The function is <strong>not a normal DLL entry point</strong> — it&rsquo;s meant to be invoked by the NSIS stub after unpacking.</p>
+<h3 id="1-junk--opaque-predicates-anti-analysis">1. Junk / opaque predicates (anti-analysis)</h3>
+<p>Between the string construction and the API resolution, there are large blocks of <strong>dead code</strong> built around globals:</p>
+<p><img src="1.webp" alt="s">
+<em>Figure 1. Junk code</em>
+These globals are never initialized meaningfully.</p>
+<h3 id="2-manual-iat-parsing">2. Manual IAT parsing</h3>
+<p>To obscure cross-references (XREFs) during static analysis, the loader doesn&rsquo;t call imported APIs directly. Instead, it manually parses its own PE headers in memory to extract function pointers from the Import Address Table (IAT):</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>piVar16 <span style="color:#f92672">=</span> (<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(iRam0040003c <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400080</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>);
+</span></span><span style="display:flex;"><span>eax     <span style="color:#f92672">=</span> (undefined4 <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(iRam0040003c <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400080</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400010</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>);
+</span></span></code></pre></div><p><strong>iRam0040003c</strong> reads the <strong>e_lfanew</strong> field from the DOS header (<strong>ImageBase + 0x3c</strong>), adding <strong>0x400080</strong> (<strong>ImageBase + 0x80</strong>) locates the <strong>IMAGE_DIRECTORY_ENTRY_IMPORT</strong> RVA, and <strong>+ 0x400010</strong> resolves the <strong>FirstThunk</strong> (IAT) pointer inside the first <strong>IMAGE_IMPORT_DESCRIPTOR</strong>. The loop iterates over <strong>piVar16</strong> (<strong>OriginalFirstThunk</strong>) and <strong>eax</strong> (<strong>FirstThunk</strong>) until <strong>iVar5</strong> hits specific IAT indices (<strong>0x24</strong> and <strong>0x2e</strong>), saving the resolved API addresses into local variables (<strong>local_198</strong> - GetProcAddress, <strong>local_524</strong> - GetModuleHandle) to be invoked indirectly later.</p>
+<h3 id="3-string-decryption">3. String decryption</h3>
+<p>Before any real work, the loader decrypts its string table:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">do</span> {
+</span></span><span style="display:flex;"><span>    <span style="color:#f92672">*</span>(byte <span style="color:#f92672">*</span>)((<span style="color:#66d9ef">int</span>)<span style="color:#f92672">&amp;</span>local_580 <span style="color:#f92672">+</span> iVar10) <span style="color:#f92672">=</span>
+</span></span><span style="display:flex;"><span>         <span style="color:#f92672">*</span>(byte <span style="color:#f92672">*</span>)((<span style="color:#66d9ef">int</span>)<span style="color:#f92672">&amp;</span>local_580 <span style="color:#f92672">+</span> iVar10) <span style="color:#f92672">^</span> <span style="color:#f92672">*</span>(byte <span style="color:#f92672">*</span>)(iVar14 <span style="color:#f92672">%</span> <span style="color:#ae81ff">10</span> <span style="color:#f92672">+</span> foreign_key);
+</span></span><span style="display:flex;"><span>    ...
+</span></span><span style="display:flex;"><span>    iVar14 <span style="color:#f92672">=</span> (iVar14 <span style="color:#f92672">+</span> <span style="color:#ae81ff">1</span>) <span style="color:#f92672">%</span> <span style="color:#ae81ff">10</span>;   <span style="color:#75715e">// (simplified)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    iVar5 <span style="color:#f92672">=</span> iVar10 <span style="color:#f92672">+</span> <span style="color:#ae81ff">1</span>;
+</span></span><span style="display:flex;"><span>} <span style="color:#66d9ef">while</span> (iVar10 <span style="color:#f92672">+</span> <span style="color:#ae81ff">1</span> <span style="color:#f92672">&lt;</span> <span style="color:#ae81ff">0xcd</span>);
+</span></span></code></pre></div><p>![[2.webp]]
+<em>Figure 2. Encrypted function names</em></p>
+<p>![[3.webp]]
+<em>Figure 3. Decrypted ones</em></p>
+<h3 id="4-process-hollowing">4. Process hollowing</h3>
+<p>After decryption, the code resolves the needed imports (<strong>CreateProcessA</strong>, <strong>NtUnmapViewOfSection</strong>, <strong>VirtualAllocEx</strong>, <strong>ReadProcessMemory</strong>, <strong>WriteProcessMemory</strong>, <strong>SetThreadContext</strong>, <strong>ResumeThread</strong>) and performs a  <strong>process hollowing</strong>:</p>
+<ol>
+<li>
+<p><strong>CreateProcessA</strong> on a <strong>legitimate signed binary</strong> — in the sample, <strong>C:\Windows\SysWOW64\explorer.exe</strong>.</p>
+</li>
+<li>
+<p><strong>NtUnmapViewOfSection</strong> on the target image base.</p>
+</li>
+<li>
+<p><strong>VirtualAllocEx</strong> at the original image base (<strong>0x400000</strong>), <strong>PAGE_EXECUTE_READWRITE</strong>.</p>
+</li>
+<li>
+<p><strong>WriteProcessMemory</strong> — writes the payload headers, then each section:</p>
+</li>
+<li>
+<p>Calculates the payload&rsquo;s entry point (<strong>AddressOfEntryPoint</strong> at PE offset <strong>+0x28</strong> plus the allocated <strong>ImageBase</strong> in <strong>ESI</strong>) and writes it to the <strong><strong>Eax</strong> register</strong> inside the target thread&rsquo;s <strong>CONTEXT</strong> structure (<strong>[EDI + 0xb0]</strong>, represented as <strong>eax[0x2c]</strong> in the decompiler).</p>
+</li>
+<li>
+<p>Applies the modified context via <strong>SetThreadContext</strong>.</p>
+</li>
+<li>
+<p>**Sleep ** before resuming</p>
+</li>
+<li>
+<p>Finally launching the hollowed process via <strong>ResumeThread</strong>.</p>
+</li>
+</ol>
+<p>![[4.webp]]
+<em>Figure 4. Last stage before resume hollowed process</em></p>
+</div>
+</article>
+
+
+
+    <script
+        defer
+        src="https://example.com/js/commento.js"
+        data-no-fonts="true"
+    ></script>
+    <div id="commento"></div>
+
+
+
+
+                    </main><footer>
+    <hr />
+
+<p><small>
+        2026 &copy; Far Eastern Systems
+    </small></p>
+    <p><small>
+        
+    </small></p>
+</footer>
+</div>
+            </div>
+        </div>
+    
+        <script
+            async
+            defer
+            data-domain="example.com"
+            src="https://something.com/..."
+        ></script>
+    
+
+
+    
+        <script
+            async
+            defer
+            data-website-id="example-tracking-code"
+            src="https://something.com/..."
+        ></script>
+    
+
+
+</body>
+</html>

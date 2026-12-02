@@ -27,12 +27,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Sphinx.md",
+                "file": "sphinx.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Sphinx"
+              "title": "sphinx"
             }
           }
         ],
@@ -205,12 +205,21 @@
   },
   "active": "b05e1faf60674de3",
   "lastOpenFiles": [
-    "sphinx/sphinx.webp.md",
-    "Sphinx.md",
-    "Анализ AgentTesla.md",
     "tutorial_kvm.md",
-    "sphinx 1.webp",
-    "sphinx.webp",
+    "sphinx.md",
+    "Анализ AgentTesla.md",
+    "sphinx/4.webp",
+    "sphinx/3.webp",
+    "sphinx/2.webp",
+    "sphinx/1.webp",
+    "sphinx",
+    "Pasted image 20261202202315.png",
+    "Pasted image 20261202194951.png",
+    "Pasted image 20261202192332.png",
+    "Pasted image 20261202194944.png",
+    "Pasted image 20261202195010.png",
+    "Pasted image 20261202195116.png",
+    "sphinx/sphinx.webp.md",
     "sphinx"
   ]
 }

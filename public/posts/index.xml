@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><?xml-stylesheet href="/feed_style.xsl" type="text/xsl"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="https://www.rssboard.org/media-rss">
   <channel>
     <title>Posts on gish350 malware blog</title>
-    <link>http://localhost:46641/posts/</link>
+    <link>http://localhost:1313/posts/</link>
     <description>Recent content in Posts on gish350 malware blog</description>
     <generator>Hugo -- gohugo.io</generator>
     <language>ru</language>
     <copyright>Far Eastern Systems</copyright>
-    <lastBuildDate>Sun, 11 Oct 2026 11:33:23 +1000</lastBuildDate><atom:link href="http://localhost:46641/posts/index.xml" rel="self" type="application/rss+xml" /><icon>http://localhost:46641/smile.png</icon>
+    <lastBuildDate>Sun, 11 Oct 2026 11:33:23 +1000</lastBuildDate><atom:link href="http://localhost:1313/posts/index.xml" rel="self" type="application/rss+xml" /><icon>http://localhost:1313/smile.png</icon>
     
     
     <item>
       <title>Analyzing Sphinx Zbot</title>
-      <link>http://localhost:46641/posts/sphinx/</link>
+      <link>http://localhost:1313/posts/sphinx/</link>
       <pubDate>Sun, 11 Oct 2026 11:33:23 +1000</pubDate>
       
-      <guid>http://localhost:46641/posts/sphinx/</guid>
+      <guid>http://localhost:1313/posts/sphinx/</guid>
       <description><![CDATA[<p>While Sphinx Zbot is definitely showing its age, dissecting an old-school sample from 2015 like this is one of the best sandboxes for anyone getting into malware analysis. You get a clean, unobstructed look at raw WinAPI fundamentals, inter-process communication, classic cryptography, and low-level hooking.</p>
 <p><img src="/sphinx.webp" alt="main"></p>
 <h1 id="nsis-installer">NSIS Installer</h1>
@@ -52,6 +52,65 @@
                                                                         │                     (Tor)                     │
                                                                         └───────────────────────────────────────────────┘
 </code></pre><p><em>Figure 1. Zeus Sphinx Infection Chain</em></p>
+<h1 id="execution-flow">Execution flow</h1>
+<h2 id="sirrahdllchimney">sirrah.dll!Chimney`</h2>
+<p>The export <strong>Chimney</strong> is the heart of the loader.</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">void</span> <span style="color:#66d9ef">__cdecl</span> <span style="color:#a6e22e">Chimney</span>(undefined4 param_1, <span style="color:#66d9ef">int</span> foreign_key,
+</span></span><span style="display:flex;"><span>                     undefined4 param_3, <span style="color:#66d9ef">char</span> <span style="color:#f92672">*</span>param_4, <span style="color:#66d9ef">int</span> param_5)
+</span></span></code></pre></div><p><strong>param_4</strong> is a key material, <em><strong>foreign_key</strong></em> is a secondary key, and <strong>param_5</strong> is a PID (passed later to <strong>OpenProcess</strong>-like logic). The function is <strong>not a normal DLL entry point</strong> — it&rsquo;s meant to be invoked by the NSIS stub after unpacking.</p>
+<h3 id="1-junk--opaque-predicates-anti-analysis">1. Junk / opaque predicates (anti-analysis)</h3>
+<p>Between the string construction and the API resolution, there are large blocks of <strong>dead code</strong> built around globals:</p>
+<p><img src="/1.webp" alt="">
+<em>Figure 1. Junk code</em>
+These globals are never initialized meaningfully.</p>
+<h3 id="2-manual-iat-parsing">2. Manual IAT parsing</h3>
+<p>To obscure cross-references (XREFs) during static analysis, the loader doesn&rsquo;t call imported APIs directly. Instead, it manually parses its own PE headers in memory to extract function pointers from the Import Address Table (IAT):</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>piVar16 <span style="color:#f92672">=</span> (<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(iRam0040003c <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400080</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>);
+</span></span><span style="display:flex;"><span>eax     <span style="color:#f92672">=</span> (undefined4 <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(iRam0040003c <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400080</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400010</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>);
+</span></span></code></pre></div><p><strong>iRam0040003c</strong> reads the <strong>e_lfanew</strong> field from the DOS header (<strong>ImageBase + 0x3c</strong>), adding <strong>0x400080</strong> (<strong>ImageBase + 0x80</strong>) locates the <strong>IMAGE_DIRECTORY_ENTRY_IMPORT</strong> RVA, and <strong>+ 0x400010</strong> resolves the <strong>FirstThunk</strong> (IAT) pointer inside the first <strong>IMAGE_IMPORT_DESCRIPTOR</strong>. The loop iterates over <strong>piVar16</strong> (<strong>OriginalFirstThunk</strong>) and <strong>eax</strong> (<strong>FirstThunk</strong>) until <strong>iVar5</strong> hits specific IAT indices (<strong>0x24</strong> and <strong>0x2e</strong>), saving the resolved API addresses into local variables (<strong>local_198</strong> - GetProcAddress, <strong>local_524</strong> - GetModuleHandle) to be invoked indirectly later.</p>
+<h3 id="3-string-decryption">3. String decryption</h3>
+<p>Before any real work, the loader decrypts its string table:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">do</span> {
+</span></span><span style="display:flex;"><span>    <span style="color:#f92672">*</span>(byte <span style="color:#f92672">*</span>)((<span style="color:#66d9ef">int</span>)<span style="color:#f92672">&amp;</span>local_580 <span style="color:#f92672">+</span> iVar10) <span style="color:#f92672">=</span>
+</span></span><span style="display:flex;"><span>         <span style="color:#f92672">*</span>(byte <span style="color:#f92672">*</span>)((<span style="color:#66d9ef">int</span>)<span style="color:#f92672">&amp;</span>local_580 <span style="color:#f92672">+</span> iVar10) <span style="color:#f92672">^</span> <span style="color:#f92672">*</span>(byte <span style="color:#f92672">*</span>)(iVar14 <span style="color:#f92672">%</span> <span style="color:#ae81ff">10</span> <span style="color:#f92672">+</span> foreign_key);
+</span></span><span style="display:flex;"><span>    ...
+</span></span><span style="display:flex;"><span>    iVar14 <span style="color:#f92672">=</span> (iVar14 <span style="color:#f92672">+</span> <span style="color:#ae81ff">1</span>) <span style="color:#f92672">%</span> <span style="color:#ae81ff">10</span>;   <span style="color:#75715e">// (simplified)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    iVar5 <span style="color:#f92672">=</span> iVar10 <span style="color:#f92672">+</span> <span style="color:#ae81ff">1</span>;
+</span></span><span style="display:flex;"><span>} <span style="color:#66d9ef">while</span> (iVar10 <span style="color:#f92672">+</span> <span style="color:#ae81ff">1</span> <span style="color:#f92672">&lt;</span> <span style="color:#ae81ff">0xcd</span>);
+</span></span></code></pre></div><p><img src="/2.webp" alt="">
+<em>Figure 2. Encrypted function names</em></p>
+<p><img src="/3.webp" alt="">
+<em>Figure 3. Decrypted ones</em></p>
+<h3 id="4-process-hollowing">4. Process hollowing</h3>
+<p>After decryption, the code resolves the needed imports (<strong>CreateProcessA</strong>, <strong>NtUnmapViewOfSection</strong>, <strong>VirtualAllocEx</strong>, <strong>ReadProcessMemory</strong>, <strong>WriteProcessMemory</strong>, <strong>SetThreadContext</strong>, <strong>ResumeThread</strong>) and performs a  <strong>process hollowing</strong>:</p>
+<ol>
+<li>
+<p><strong>CreateProcessA</strong> on a <strong>legitimate signed binary</strong> — in the sample, <strong>C:\Windows\SysWOW64\explorer.exe</strong>.</p>
+</li>
+<li>
+<p><strong>NtUnmapViewOfSection</strong> on the target image base.</p>
+</li>
+<li>
+<p><strong>VirtualAllocEx</strong> at the original image base (<strong>0x400000</strong>), <strong>PAGE_EXECUTE_READWRITE</strong>.</p>
+</li>
+<li>
+<p><strong>WriteProcessMemory</strong> — writes the payload headers, then each section:</p>
+</li>
+<li>
+<p>Calculates the payload&rsquo;s entry point (<strong>AddressOfEntryPoint</strong> at PE offset <strong>+0x28</strong> plus the allocated <strong>ImageBase</strong> in <strong>ESI</strong>) and writes it to the <strong><strong>Eax</strong> register</strong> inside the target thread&rsquo;s <strong>CONTEXT</strong> structure (<strong>[EDI + 0xb0]</strong>, represented as <strong>eax[0x2c]</strong> in the decompiler).</p>
+</li>
+<li>
+<p>Applies the modified context via <strong>SetThreadContext</strong>.</p>
+</li>
+<li>
+<p>**Sleep ** before resuming</p>
+</li>
+<li>
+<p>Finally launching the hollowed process via <strong>ResumeThread</strong>.</p>
+</li>
+</ol>
+<p><img src="/4.webp" alt="">
+<em>Figure 4. Last stage before resume hollowed process</em></p>
 ]]></description>
       
     </item>
@@ -60,10 +119,10 @@
     
     <item>
       <title>Анализ AgentTesla</title>
-      <link>http://localhost:46641/posts/%D0%B0%D0%BD%D0%B0%D0%BB%D0%B8%D0%B7-agenttesla/</link>
+      <link>http://localhost:1313/posts/%D0%B0%D0%BD%D0%B0%D0%BB%D0%B8%D0%B7-agenttesla/</link>
       <pubDate>Sun, 04 Aug 2024 21:14:26 +1000</pubDate>
       
-      <guid>http://localhost:46641/posts/%D0%B0%D0%BD%D0%B0%D0%BB%D0%B8%D0%B7-agenttesla/</guid>
+      <guid>http://localhost:1313/posts/%D0%B0%D0%BD%D0%B0%D0%BB%D0%B8%D0%B7-agenttesla/</guid>
       <description><![CDATA[<h2 id="введение">Введение</h2>
 <p>AgentTesla — это тип вредоносного ПО, известный как Remote Access Trojan (RAT) и кейлоггер. Оно активно используется злоумышленниками для кражи конфиденциальной информации с заражённых систем.</p>
 <h2 id="общие-сведения">Общие сведения</h2>
@@ -471,10 +530,10 @@
     
     <item>
       <title>Организация виртуальной лаборатории с использованием KVM</title>
-      <link>http://localhost:46641/posts/tutorial_kvm/</link>
+      <link>http://localhost:1313/posts/tutorial_kvm/</link>
       <pubDate>Thu, 11 Jul 2024 21:14:26 +1000</pubDate>
       
-      <guid>http://localhost:46641/posts/tutorial_kvm/</guid>
+      <guid>http://localhost:1313/posts/tutorial_kvm/</guid>
       <description><![CDATA[<p>В этой статье показана настройка лаборатории для исследования вредоносного ПО с использованием KVM. Так же, как и VirtualBox или VMWare, KVM через Spice предлагает гостевые дополнения, позволяющие переносить образцы ПО с хост-компьютера на виртуальные машины. В отличие от VirtualBox или VMWare, KVM позволяет модифицировать код QEMU, что в свою очередь позволяет создавать более скрытные машины для запуска вредоносного ПО.</p>
 <h2 id="сетевая-инфраструктура">Сетевая инфраструктура</h2>
 <p>Возможность обеспечения виртуальной машины для анализа с доступом в интернет является важной составляющей полноценного анализа, поскольку многие современные вредоносные программы используют интернет-соединение для различных целей. Однако предоставление доступа к интернету требует дополнительных мер безопасности для защиты сети.</p>
