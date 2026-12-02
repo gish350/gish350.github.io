@@ -70,6 +70,7 @@ Between the string construction and the API resolution, there are large blocks o
 
 ![](/1.webp)
 *Figure 1. Junk code*
+
 These globals are never initialized meaningfully.
 
 ### 2. Manual IAT parsing
@@ -119,7 +120,7 @@ After decryption, the code resolves the needed imports (**CreateProcessA**, **Nt
     
 6. Applies the modified context via **SetThreadContext**.
 
-7. **Sleep ** before resuming 
+7. **Sleep** before resuming 
     
 8. Finally launching the hollowed process via **ResumeThread**.
     
