@@ -50,7 +50,9 @@ While Sphinx Zbot is definitely showing its age, dissecting an old-school sample
   
 *Figure 1. Zeus Sphinx Infection Chain*
 
+
 # Execution flow
+
 
 ## sirrah.dll!Chimney
 
@@ -104,6 +106,7 @@ do {
 
 ![](/3.webp)
 *Figure 3. Decrypted ones*
+
 ### 4. Process hollowing
 
 After decryption, the code resolves the needed imports (**CreateProcessA**, **NtUnmapViewOfSection**, **VirtualAllocEx**, **ReadProcessMemory**, **WriteProcessMemory**, **SetThreadContext**, **ResumeThread**) and performs a  **process hollowing**:
@@ -127,3 +130,59 @@ After decryption, the code resolves the needed imports (**CreateProcessA**, **Nt
 
 ![](/4.webp)
 *Figure 4. Last stage before resume hollowed process*
+
+
+
+# NSIS insaller child process
+
+
+Once  **sirrah.dll!Chimney** completes the initial setup, it spawns the NSIS Installer as a child process. The child process acts as a second-stage loader, and the very first thing it does is hide its API calls.
+
+ The malware performs a  **PEB (Process Environment Block) walking** technique.
+
+### PEB Walking & ROR Hashing
+
+To evade static analysis and break cross-references, the loader traverses the **InMemoryOrderModuleList** inside the PEB. It reads the **BaseDllName** (or full path) of each loaded module and calculates a hash using a bitwise **Rotate Right (ROR)** operation.
+
+```c
+struct _LIST_ENTRY *peb_walk_and_ror()
+{
+  struct _LIST_ENTRY *Flink; // edx
+  ...
+  Flink = NtCurrentPeb()->Ldr->InMemoryOrderModuleList.Flink;
+  do
+  {
+    v1 = Flink[5].Flink; // Points to the UNICODE_STRING buffer (module name)
+    v2 = 24;             // Length of the string to hash
+    v3 = 0;
+    do
+    {
+      Flink_low = LOBYTE(v1->Flink);
+      v1 = (struct _LIST_ENTRY *)((char *)v1 + 1);
+      
+      // Simple uppercase conversion
+      if ( (char)Flink_low >= 97 )
+        LOBYTE(Flink_low) = Flink_low - 32; 
+        
+      // Hashing: ROR(accumulator, 13) + current_char
+      v3 = Flink_low + __ROR4__(v3, 13); 
+      --v2;
+    }
+    while ( v2 );
+    
+    result = Flink[2].Flink; // Module Base Address
+    Flink = Flink->Flink;
+  }
+  while ( v3 != 1783282779 ); // Compare with the target hash
+  
+  return result;
+}
+```
+
+**How it works:**
+1. It starts at **NtCurrentPeb()->Ldr->InMemoryOrderModuleList**.
+2. It iterates through the loaded modules. **Flink[5].Flink** points to the **Buffer** of the **UNICODE_STRING** containing the module name.
+3. It processes exactly 24 characters (likely a full path, e.g., **C:\Windows\System32\kernel32.dll**).
+4. It converts characters to uppercase, then updates the hash: **hash = ROR(hash, 13) + character**
+5. If the resulting hash matches **0x6A4ABC5B** (**1783282779** in decimal), it returns the module's base address (**Flink[2].Flink**).
+
