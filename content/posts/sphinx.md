@@ -133,7 +133,8 @@ After decryption, the code resolves the needed imports (**CreateProcessA**, **Nt
 
 
 
-# NSIS insaller child process
+
+# NSIS installer child process
 
 
 Once  **sirrah.dll!Chimney** completes the initial setup, it spawns the NSIS Installer as a child process. The child process acts as a second-stage loader, and the very first thing it does is hide its API calls.
