@@ -156,6 +156,6 @@ summaryLength = 70  # number of words for article summaries
 [markup]
   [markup.tableOfContents]
     startLevel = 1
-    endLevel = 4
+    endLevel = 6
     ordered = false
 

@@ -196,7 +196,7 @@ After the PEB walking, the loader calls **sub_413BDB**. This is the  initializat
 char __stdcall sub_413BDB(char a1)
 ```
 
-#### 1. Manual Import Resolution (Stealth Mode)
+##### 1. Manual Import Resolution (Stealth Mode)
 
 If **a1 & 1** is set, the malware avoids using **GetModuleHandleW**/**GetProcAddress** directly. Instead, it uses the previously found module base (**MEMORY[0x580A18]**) and calls **search_funcs_in_export** to find **GetProcAddress** and **LoadLibraryA**. Then it walks the Import Address Table (IAT) of the current module and resolves every import manually:
 
@@ -208,7 +208,7 @@ v15 = search_funcs_in_export(aLoadlibrarya);
 
 No plaintext API names in the IAT.
 
-#### 2. Resolving Native APIs
+##### 2. Resolving Native APIs
 
 After imports are resolved, it loads `ntdll.dll` (via a xor-decrypted string) and resolves a set of native APIs:
 
@@ -229,7 +229,7 @@ MEMORY[0x580A38] = GetProcAddress(..., aNtunmapviewofs);
 - **Process information** (**NtQueryInformationProcess**)
 - **Manual DLL loading** (**LdrLoadDll**, **LdrGetDllHandle**)
 
-#### 3. Environment Setup
+##### 3. Environment Setup
 
 The function then sets up the runtime environment:
 
@@ -240,7 +240,7 @@ The function then sets up the runtime environment:
 - Creates an event for inter-thread signaling.
 
 
-#### Custom initialization routine
+###### Custom initialization routine
 ```c
 void __stdcall GetSomeSystemInfo(LPSYSTEM_INFO lpSystemInfo)
 {
@@ -273,7 +273,7 @@ it’s a routine that fingerprints the host environment and populates global sta
 
 In short, it’s a  setup wrapper used to gather system context and prepare unrestricted permissions before executing core logic.
 
-#### 4. Token & SID Fingerprinting
+##### 4. Token & SID Fingerprinting
 
 Interesting part: it extracts the current process token and computes a CRC32 hash of the user's SID:
 
@@ -286,7 +286,7 @@ MEMORY[0x580A08] = GetLengthSid(*v10);
 
 This SID hash is later used to generate a unique bot ID (GUID). This is how Zbot identifies infected machines.
 
-#### 5. Some Checks
+##### 5. Some Checks
 
 Before proceeding, it resolves the target PE section and checks its execution path:
 
@@ -371,7 +371,7 @@ Before proceeding, it resolves the target PE section and checks its execution pa
 
 If either check fails, the function returns **0** and the malware stops.
 
-#### 6. C2 Configuration & Bot GUID
+##### 6. C2 Configuration & Bot GUID
 Once the environment checks pass, the malware calls  some routine. Inside this routine, a bitwise XOR operation is used to decode the obfuscated configuration strings. By setting a breakpoint right after this call and inspecting the memory dump at **0x0019FE54**, we can see the Tor C2 URL emerge in plaintext from the seemingly random bytes: **kdsk3afdiolpgejs.onion/sphinx/config.bin**
 
 
@@ -391,7 +391,7 @@ generate_obfuscated_guid(
     0);
 ```
 
-#### 7. Thread Launch
+##### 7. Thread Launch
 
 Finally, it calls **module_init()** (if flag **a1 & 2** is set) and spawns the main worker thread:
 

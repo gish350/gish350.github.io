@@ -159,13 +159,13 @@
 <h4 id="the-main-init-routine">The Main Init Routine</h4>
 <p>After the PEB walking, the loader calls <strong>sub_413BDB</strong>. This is the  initialization function for the Zbot payload. It takes a flag (<strong>a1</strong>) that controls whether the malware resolves imports manually (stealth mode) or uses standard WinAPIs.</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">char</span> <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">sub_413BDB</span>(<span style="color:#66d9ef">char</span> a1)
-</span></span></code></pre></div><h4 id="1-manual-import-resolution-stealth-mode">1. Manual Import Resolution (Stealth Mode)</h4>
+</span></span></code></pre></div><h5 id="1-manual-import-resolution-stealth-mode">1. Manual Import Resolution (Stealth Mode)</h5>
 <p>If <strong>a1 &amp; 1</strong> is set, the malware avoids using <strong>GetModuleHandleW</strong>/<strong>GetProcAddress</strong> directly. Instead, it uses the previously found module base (<strong>MEMORY[0x580A18]</strong>) and calls <strong>search_funcs_in_export</strong> to find <strong>GetProcAddress</strong> and <strong>LoadLibraryA</strong>. Then it walks the Import Address Table (IAT) of the current module and resolves every import manually:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>v14 <span style="color:#f92672">=</span> <span style="color:#a6e22e">search_funcs_in_export</span>(aGetprocaddress);
 </span></span><span style="display:flex;"><span>v15 <span style="color:#f92672">=</span> <span style="color:#a6e22e">search_funcs_in_export</span>(aLoadlibrarya);
 </span></span><span style="display:flex;"><span><span style="color:#75715e">// ... walk IAT, call v15 (LoadLibraryA) and v14 (GetProcAddress) for each entry
 </span></span></span></code></pre></div><p>No plaintext API names in the IAT.</p>
-<h4 id="2-resolving-native-apis">2. Resolving Native APIs</h4>
+<h5 id="2-resolving-native-apis">2. Resolving Native APIs</h5>
 <p>After imports are resolved, it loads <code>ntdll.dll</code> (via a xor-decrypted string) and resolves a set of native APIs:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A1C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetModuleHandleW</span>(ModuleName); <span style="color:#75715e">// ntdll.dll
 </span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>MEMORY[<span style="color:#ae81ff">0x580A20</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtcreatethread);
@@ -182,7 +182,7 @@
 <li><strong>Process information</strong> (<strong>NtQueryInformationProcess</strong>)</li>
 <li><strong>Manual DLL loading</strong> (<strong>LdrLoadDll</strong>, <strong>LdrGetDllHandle</strong>)</li>
 </ul>
-<h4 id="3-environment-setup">3. Environment Setup</h4>
+<h5 id="3-environment-setup">3. Environment Setup</h5>
 <p>The function then sets up the runtime environment:</p>
 <ul>
 <li>Creates a private heap (<strong>HeapCreate</strong>) or falls back to the process heap.</li>
@@ -191,7 +191,7 @@
 <li>Collects system info.</li>
 <li>Creates an event for inter-thread signaling.</li>
 </ul>
-<h4 id="custom-initialization-routine">Custom initialization routine</h4>
+<h6 id="custom-initialization-routine">Custom initialization routine</h6>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">void</span> <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">GetSomeSystemInfo</span>(LPSYSTEM_INFO lpSystemInfo)
 </span></span><span style="display:flex;"><span>{
 </span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">char</span> v1; <span style="color:#75715e">// al
