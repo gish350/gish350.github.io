@@ -27,7 +27,8 @@
         </figure>
     {{ end }}
     {{ if and (.Params.toc | default true) (not (.Site.Params.tocBeforeImage | default true)) }}
-        {{- partial "toc.html" . -}}
+    <h2>Table of Contents</h2>    
+    {{- partial "toc.html" . -}}
     {{ end }}
    
 </details>
