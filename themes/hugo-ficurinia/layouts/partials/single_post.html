@@ -26,9 +26,12 @@
             {{ end }}
         </figure>
     {{ end }}
-    {{ if and (.Params.toc | default false) (not (.Site.Params.tocBeforeImage | default false)) }}
+    {{ if and (.Params.toc | default true) (not (.Site.Params.tocBeforeImage | default true)) }}
         {{- partial "toc.html" . -}}
     {{ end }}
+   
+</details>
+
     <div>{{ .Content }}</div>
 </article>
 {{ if .Params.tags }}

@@ -17,7 +17,7 @@
       <guid>http://localhost:1313/posts/sphinx/</guid>
       <description><![CDATA[<p>While Sphinx Zbot is definitely showing its age, dissecting an old-school sample from 2015 like this is one of the best sandboxes for anyone getting into malware analysis. You get a clean, unobstructed look at raw WinAPI fundamentals, inter-process communication, classic cryptography, and low-level hooking.</p>
 <p><img src="/sphinx.webp" alt="main"></p>
-<h1 id="nsis-installer">NSIS Installer</h1>
+<h2 id="nsis-installer">NSIS Installer</h2>
 <pre tabindex="0"><code>07ff5290bca33bcd25f479f468f9a0c0371b3aac25dc5bb846b55ba60ca658ed/
 ├── $PLUGINSDIR
 │   └── System.dll
@@ -25,7 +25,7 @@
 ├── [NSIS].nsi
 ├── sirrah.dll
 └── support_female.png
-</code></pre><h1 id="infection-chain">Infection chain</h1>
+</code></pre><h2 id="infection-chain">Infection chain</h2>
 <pre tabindex="0"><code>                                                                        ┌───────────────────────────────────────────────┐
                                                                         │                NSIS Installer                 │
                                                                         │               (Original Sample)               │
@@ -52,23 +52,23 @@
                                                                         │                     (Tor)                     │
                                                                         └───────────────────────────────────────────────┘
 </code></pre><p><em>Figure 1. Zeus Sphinx Infection Chain</em></p>
-<h1 id="execution-flow">Execution flow</h1>
-<h2 id="sirrahdllchimney">sirrah.dll!Chimney</h2>
+<h2 id="execution-flow">Execution flow</h2>
+<h3 id="sirrahdllchimney">sirrah.dll!Chimney</h3>
 <p>The export <strong>Chimney</strong> is the heart of the loader.</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">void</span> <span style="color:#66d9ef">__cdecl</span> <span style="color:#a6e22e">Chimney</span>(undefined4 param_1, <span style="color:#66d9ef">int</span> foreign_key,
 </span></span><span style="display:flex;"><span>                     undefined4 param_3, <span style="color:#66d9ef">char</span> <span style="color:#f92672">*</span>param_4, <span style="color:#66d9ef">int</span> param_5)
 </span></span></code></pre></div><p><strong>param_4</strong> is a key material, <em><strong>foreign_key</strong></em> is a secondary key, and <strong>param_5</strong> is a PID (passed later to <strong>OpenProcess</strong>-like logic). The function is <strong>not a normal DLL entry point</strong> — it&rsquo;s meant to be invoked by the NSIS stub after unpacking.</p>
-<h3 id="1-junk--opaque-predicates-anti-analysis">1. Junk / opaque predicates (anti-analysis)</h3>
+<h4 id="1-junk--opaque-predicates-anti-analysis">1. Junk / opaque predicates (anti-analysis)</h4>
 <p>Between the string construction and the API resolution, there are large blocks of <strong>dead code</strong> built around globals:</p>
 <p><img src="/1.webp" alt="">
 <em>Figure 1. Junk code</em></p>
 <p>These globals are never initialized meaningfully.</p>
-<h3 id="2-manual-iat-parsing">2. Manual IAT parsing</h3>
+<h4 id="2-manual-iat-parsing">2. Manual IAT parsing</h4>
 <p>To obscure cross-references (XREFs) during static analysis, the loader doesn&rsquo;t call imported APIs directly. Instead, it manually parses its own PE headers in memory to extract function pointers from the Import Address Table (IAT):</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>piVar16 <span style="color:#f92672">=</span> (<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(iRam0040003c <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400080</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>);
 </span></span><span style="display:flex;"><span>eax     <span style="color:#f92672">=</span> (undefined4 <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(iRam0040003c <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400080</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400010</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>);
 </span></span></code></pre></div><p><strong>iRam0040003c</strong> reads the <strong>e_lfanew</strong> field from the DOS header (<strong>ImageBase + 0x3c</strong>), adding <strong>0x400080</strong> (<strong>ImageBase + 0x80</strong>) locates the <strong>IMAGE_DIRECTORY_ENTRY_IMPORT</strong> RVA, and <strong>+ 0x400010</strong> resolves the <strong>FirstThunk</strong> (IAT) pointer inside the first <strong>IMAGE_IMPORT_DESCRIPTOR</strong>. The loop iterates over <strong>piVar16</strong> (<strong>OriginalFirstThunk</strong>) and <strong>eax</strong> (<strong>FirstThunk</strong>) until <strong>iVar5</strong> hits specific IAT indices (<strong>0x24</strong> and <strong>0x2e</strong>), saving the resolved API addresses into local variables (<strong>local_198</strong> - GetProcAddress, <strong>local_524</strong> - GetModuleHandle) to be invoked indirectly later.</p>
-<h3 id="3-string-decryption">3. String decryption</h3>
+<h4 id="3-string-decryption">3. String decryption</h4>
 <p>Before any real work, the loader decrypts its string table:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">do</span> {
 </span></span><span style="display:flex;"><span>    <span style="color:#f92672">*</span>(byte <span style="color:#f92672">*</span>)((<span style="color:#66d9ef">int</span>)<span style="color:#f92672">&amp;</span>local_580 <span style="color:#f92672">+</span> iVar10) <span style="color:#f92672">=</span>
@@ -81,7 +81,7 @@
 <em>Figure 2. Encrypted function names</em></p>
 <p><img src="/3.webp" alt="">
 <em>Figure 3. Decrypted ones</em></p>
-<h3 id="4-process-hollowing">4. Process hollowing</h3>
+<h4 id="4-process-hollowing">4. Process hollowing</h4>
 <p>After decryption, the code resolves the needed imports (<strong>CreateProcessA</strong>, <strong>NtUnmapViewOfSection</strong>, <strong>VirtualAllocEx</strong>, <strong>ReadProcessMemory</strong>, <strong>WriteProcessMemory</strong>, <strong>SetThreadContext</strong>, <strong>ResumeThread</strong>) and performs a  <strong>process hollowing</strong>:</p>
 <ol>
 <li>
@@ -111,10 +111,10 @@
 </ol>
 <p><img src="/4.webp" alt="">
 <em>Figure 4. Last stage before resume hollowed process</em></p>
-<h1 id="nsis-installer-child-process">NSIS installer child process</h1>
+<h3 id="nsis-installer-child-process">NSIS installer child process</h3>
 <p>Once  <strong>sirrah.dll!Chimney</strong> completes the initial setup, it spawns the NSIS Installer as a child process. The child process acts as a second-stage loader, and the very first thing it does is hide its API calls.</p>
 <p>The malware performs a  <strong>PEB (Process Environment Block) walking</strong> technique.</p>
-<h3 id="peb-walking--ror-hashing">PEB Walking &amp; ROR Hashing</h3>
+<h4 id="peb-walking--ror-hashing">PEB Walking &amp; ROR Hashing</h4>
 <p>To evade static analysis and break cross-references, the loader traverses the <strong>InMemoryOrderModuleList</strong> inside the PEB. It reads the <strong>BaseDllName</strong> (or full path) of each loaded module and calculates a hash using a bitwise <strong>Rotate Right (ROR)</strong> operation.</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">struct</span> _LIST_ENTRY <span style="color:#f92672">*</span><span style="color:#a6e22e">peb_walk_and_ror</span>()
 </span></span><span style="display:flex;"><span>{
@@ -156,16 +156,16 @@
 <li>It converts characters to uppercase, then updates the hash: <strong>hash = ROR(hash, 13) + character</strong></li>
 <li>If the resulting hash matches <strong>0x6A4ABC5B</strong> (<strong>1783282779</strong> in decimal), it returns the module&rsquo;s base address (<strong>Flink[2].Flink</strong>).</li>
 </ol>
-<h3 id="the-main-init-routine">The Main Init Routine</h3>
-<p>After the PEB walking, the loader calls <strong>sub_413BDB</strong>. This is the  initialization function for the Zbot payload. It takes a flag (<code>a1</code>) that controls whether the malware resolves imports manually (stealth mode) or uses standard WinAPIs.</p>
+<h4 id="the-main-init-routine">The Main Init Routine</h4>
+<p>After the PEB walking, the loader calls <strong>sub_413BDB</strong>. This is the  initialization function for the Zbot payload. It takes a flag (<strong>a1</strong>) that controls whether the malware resolves imports manually (stealth mode) or uses standard WinAPIs.</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">char</span> <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">sub_413BDB</span>(<span style="color:#66d9ef">char</span> a1)
-</span></span></code></pre></div><h3 id="1-manual-import-resolution-stealth-mode">1. Manual Import Resolution (Stealth Mode)</h3>
-<p>If <code>a1 &amp; 1</code> is set, the malware avoids using <code>GetModuleHandleW</code>/<code>GetProcAddress</code> directly. Instead, it uses the previously found module base (<code>MEMORY[0x580A18]</code>) and calls <code>search_funcs_in_export</code> to find <code>GetProcAddress</code> and <code>LoadLibraryA</code>. Then it walks the Import Address Table (IAT) of the current module and resolves every import manually:</p>
+</span></span></code></pre></div><h4 id="1-manual-import-resolution-stealth-mode">1. Manual Import Resolution (Stealth Mode)</h4>
+<p>If <strong>a1 &amp; 1</strong> is set, the malware avoids using <strong>GetModuleHandleW</strong>/<strong>GetProcAddress</strong> directly. Instead, it uses the previously found module base (<strong>MEMORY[0x580A18]</strong>) and calls <strong>search_funcs_in_export</strong> to find <strong>GetProcAddress</strong> and <strong>LoadLibraryA</strong>. Then it walks the Import Address Table (IAT) of the current module and resolves every import manually:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>v14 <span style="color:#f92672">=</span> <span style="color:#a6e22e">search_funcs_in_export</span>(aGetprocaddress);
 </span></span><span style="display:flex;"><span>v15 <span style="color:#f92672">=</span> <span style="color:#a6e22e">search_funcs_in_export</span>(aLoadlibrarya);
 </span></span><span style="display:flex;"><span><span style="color:#75715e">// ... walk IAT, call v15 (LoadLibraryA) and v14 (GetProcAddress) for each entry
 </span></span></span></code></pre></div><p>No plaintext API names in the IAT.</p>
-<h3 id="2-resolving-native-apis">2. Resolving Native APIs</h3>
+<h4 id="2-resolving-native-apis">2. Resolving Native APIs</h4>
 <p>After imports are resolved, it loads <code>ntdll.dll</code> (via a xor-decrypted string) and resolves a set of native APIs:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A1C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetModuleHandleW</span>(ModuleName); <span style="color:#75715e">// ntdll.dll
 </span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>MEMORY[<span style="color:#ae81ff">0x580A20</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtcreatethread);
@@ -177,21 +177,21 @@
 </span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A38</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtunmapviewofs);
 </span></span></code></pre></div><p><strong>Why these APIs?</strong> They are used for:</p>
 <ul>
-<li><strong>Process injection</strong> (<code>NtCreateThread</code>, <code>NtUnmapViewOfSection</code>)</li>
-<li><strong>Process creation</strong> (<code>NtCreateUserProcess</code>)</li>
-<li><strong>Process information</strong> (<code>NtQueryInformationProcess</code>)</li>
-<li><strong>Manual DLL loading</strong> (<code>LdrLoadDll</code>, <code>LdrGetDllHandle</code>)</li>
+<li><strong>Process injection</strong> (<strong>NtCreateThread</strong>, <strong>NtUnmapViewOfSection</strong>)</li>
+<li><strong>Process creation</strong> (<strong>NtCreateUserProcess</strong>)</li>
+<li><strong>Process information</strong> (<strong>NtQueryInformationProcess</strong>)</li>
+<li><strong>Manual DLL loading</strong> (<strong>LdrLoadDll</strong>, <strong>LdrGetDllHandle</strong>)</li>
 </ul>
-<h3 id="3-environment-setup">3. Environment Setup</h3>
+<h4 id="3-environment-setup">3. Environment Setup</h4>
 <p>The function then sets up the runtime environment:</p>
 <ul>
-<li>Creates a private heap (<code>HeapCreate</code>) or falls back to the process heap.</li>
+<li>Creates a private heap (<strong>HeapCreate</strong>) or falls back to the process heap.</li>
 <li>Initializes a critical section for thread synchronization.</li>
-<li>Calls <code>WSAStartup</code> — the malware is preparing for network communication.</li>
+<li>Calls <strong>WSAStartup</strong> — the malware is preparing for network communication.</li>
 <li>Collects system info.</li>
 <li>Creates an event for inter-thread signaling.</li>
 </ul>
-<h3 id="custom-initialization-routine">Custom initialization routine</h3>
+<h4 id="custom-initialization-routine">Custom initialization routine</h4>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">void</span> <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">GetSomeSystemInfo</span>(LPSYSTEM_INFO lpSystemInfo)
 </span></span><span style="display:flex;"><span>{
 </span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">char</span> v1; <span style="color:#75715e">// al
@@ -216,22 +216,22 @@
 </span></span><span style="display:flex;"><span>}
 </span></span></code></pre></div><p>it’s a routine that fingerprints the host environment and populates global state variables:</p>
 <ul>
-<li><strong>WOW64 Check:</strong> Inspects an incoming flag in <code>al</code> (<code>v1 &amp; 1</code>) and calls <code>isWOW64()</code>, setting a bitmask at <code>0x580A00</code> if running as a 32-bit process on 64-bit Windows.</li>
-<li><strong>Permissive Security:</strong> Calls <code>InitUnrestrictedSecurityAttributes</code> to set up open access permissions (likely a <code>NULL</code> DACL) for newly created objects.</li>
-<li><strong>Host Fingerprinting:</strong> If security initialization succeeds, it fetches the disk volume GUID (<code>get_volume_GUID</code>), resolves the OS version (<code>GetOSVersion</code>), and checks the process integrity level (<code>GetIntegrityLevel</code>)—defaulting to Medium Integrity (<code>2</code>) on older OS builds if the check returns <code>0</code>.</li>
+<li><strong>WOW64 Check:</strong> Inspects an incoming flag in <strong>al</strong> (<strong>v1 &amp; 1</strong>) and calls <strong>isWOW64()</strong>, setting a bitmask at <strong>0x580A00</strong> if running as a 32-bit process on 64-bit Windows.</li>
+<li><strong>Permissive Security:</strong> Calls <strong>InitUnrestrictedSecurityAttributes</strong> to set up open access permissions (likely a <strong>NULL</strong> DACL) for newly created objects.</li>
+<li><strong>Host Fingerprinting:</strong> If security initialization succeeds, it fetches the disk volume GUID (<strong>get_volume_GUID</strong>), resolves the OS version (<strong>GetOSVersion</strong>), and checks the process integrity level (<strong>GetIntegrityLevel</strong>)—defaulting to Medium Integrity (<strong>2</strong>) on older OS builds if the check returns <strong>0</strong>.</li>
 </ul>
 <p>In short, it’s a  setup wrapper used to gather system context and prepare unrestricted permissions before executing core logic.</p>
-<h3 id="4-token--sid-fingerprinting">4. Token &amp; SID Fingerprinting</h3>
+<h4 id="4-token--sid-fingerprinting">4. Token &amp; SID Fingerprinting</h4>
 <p>Interesting part: it extracts the current process token and computes a CRC32 hash of the user&rsquo;s SID:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>v10 <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetTokenInfoWrapper</span>((HANDLE)<span style="color:#ae81ff">0xFFFFFFFF</span>, (LPVOID)<span style="color:#ae81ff">0x580A10</span>);
 </span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A04</span>] <span style="color:#f92672">=</span> v10;
 </span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A08</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetLengthSid</span>(<span style="color:#f92672">*</span>v10);
 </span></span><span style="display:flex;"><span><span style="color:#f92672">*</span>(_DWORD <span style="color:#f92672">*</span>)<span style="color:#f92672">&amp;</span>MEMORY[<span style="color:#ae81ff">0x580A0C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">crc_32</span>(<span style="color:#f92672">*</span>MEMORY[<span style="color:#ae81ff">0x580A04</span>], MEMORY[<span style="color:#ae81ff">0x580A08</span>]);
 </span></span></code></pre></div><p>This SID hash is later used to generate a unique bot ID (GUID). This is how Zbot identifies infected machines.</p>
-<h3 id="5-some-checks">5. Some Checks</h3>
+<h4 id="5-some-checks">5. Some Checks</h4>
 <p>Before proceeding, it resolves the target PE section and checks its execution path:</p>
 <ul>
-<li><strong>Third PE section lookup</strong> function — locates the 3rd PE section in memory (e.g., <code>.data</code> or <code>.rsrc</code>), verifies read access, and saves its RVA for later use.</li>
+<li><strong>Third PE section lookup</strong> function — locates the 3rd PE section in memory (e.g., <strong>.data</strong> or <strong>.rsrc</strong>), verifies read access, and saves its RVA for later use.</li>
 </ul>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>	<span style="color:#66d9ef">int</span> v0; <span style="color:#75715e">// eax
 </span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	<span style="color:#66d9ef">int</span> v1; <span style="color:#75715e">// eax
@@ -260,7 +260,7 @@
 </span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	MEMORY[<span style="color:#ae81ff">0x580EC4</span>] <span style="color:#f92672">=</span> <span style="color:#f92672">&amp;</span>v2[<span style="color:#f92672">-</span>MEMORY[<span style="color:#ae81ff">0x580A14</span>]];
 </span></span><span style="display:flex;"><span>	<span style="color:#66d9ef">return</span> <span style="color:#ae81ff">1</span>;
 </span></span></code></pre></div><ul>
-<li><strong>Execution path flags function</strong>  — checks if the current binary path matches one of 7 predefined Windows system directories (via <code>CSIDL</code> and XOR-decrypted filenames) and updates the global state bitmask accordingly.</li>
+<li><strong>Execution path flags function</strong>  — checks if the current binary path matches one of 7 predefined Windows system directories (via <strong>CSIDL</strong> and XOR-decrypted filenames) and updates the global state bitmask accordingly.</li>
 </ul>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>  <span style="color:#66d9ef">char</span> <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">detect_execution_folder</span>(<span style="color:#66d9ef">char</span> a1)
 </span></span><span style="display:flex;"><span>{
@@ -306,11 +306,12 @@
 </span></span><span style="display:flex;"><span>  }
 </span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">return</span> <span style="color:#ae81ff">1</span>;
 </span></span><span style="display:flex;"><span>}
-</span></span></code></pre></div><p>If either check fails, the function returns <code>0</code> and the malware stops.</p>
-<h3 id="6-c2-configuration--bot-guid">6. C2 Configuration &amp; Bot GUID</h3>
+</span></span></code></pre></div><p>If either check fails, the function returns <strong>0</strong> and the malware stops.</p>
+<h4 id="6-c2-configuration--bot-guid">6. C2 Configuration &amp; Bot GUID</h4>
 <p>Once the environment checks pass, the malware calls  some routine. Inside this routine, a bitwise XOR operation is used to decode the obfuscated configuration strings. By setting a breakpoint right after this call and inspecting the memory dump at <strong>0x0019FE54</strong>, we can see the Tor C2 URL emerge in plaintext from the seemingly random bytes: <strong>kdsk3afdiolpgejs.onion/sphinx/config.bin</strong></p>
-<p><img src="/Untitled.webp" alt=""></p>
-<p>Afterwards, <strong><code>generate_obfuscated_guid</code></strong> is called to compute a unique bot identifier (GUID) based on the system&rsquo;s SID hash and host parameters. Specifically, the routine begins by copying a 16-byte static base template (<code>a2</code>) into a local <code>GUID</code> structure and applies a two-stage XOR obfuscation: the first 8 bytes (<code>Data1</code>, <code>Data2</code>, and <code>Data3</code>) are XORed with a 32-bit value passed via the <code>EAX</code> register (representing the SID hash), while the remaining 8 bytes (<code>Data4</code>) are iteratively XORed against a 4-byte host parameter passed on the stack (<code>a3</code>). Next, if an optional RC4 state pointer (<code>a4</code>) is provided, the function copies a 258-byte RC4 context (<code>0x102</code> bytes) and encrypts the entire 16-byte <code>GUID</code> buffer in place. Finally, depending on the <code>a5</code> flag, it prepends a Windows object namespace prefix (<code>Local\</code> or <code>Global\</code>) before calling <code>StringFromGUID2</code> to serialize the resulting bytes into a standard <code>{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}</code> wide-character string.</p>
+<p><img src="/Untitled.webp" alt="">
+<em>Figure 5. Decrypted string</em></p>
+<p>Afterwards, <strong><strong>generate_obfuscated_guid</strong></strong> is called to compute a unique bot identifier (GUID) based on the system&rsquo;s SID hash and host parameters. Specifically, the routine begins by copying a 16-byte static base template (<strong>a2</strong>) into a local <strong>GUID</strong> structure and applies a two-stage XOR obfuscation: the first 8 bytes (<strong>Data1</strong>, <strong>Data2</strong>, and <strong>Data3</strong>) are XORed with a 32-bit value passed via the <strong>EAX</strong> register (representing the SID hash), while the remaining 8 bytes (<strong>Data4</strong>) are iteratively XORed against a 4-byte host parameter passed on the stack (<strong>a3</strong>). Next, if an optional RC4 state pointer (<strong>a4</strong>) is provided, the function copies a 258-byte RC4 context (<strong>0x102</strong> bytes) and encrypts the entire 16-byte <strong>GUID</strong> buffer in place. Finally, depending on the <strong>a5</strong> flag, it prepends a Windows object namespace prefix (*<em>Local*</em> or **Global**) before calling <strong>StringFromGUID2</strong> to serialize the resulting bytes into a standard <strong>{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}</strong> wide-character string.</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#a6e22e">decrypt_c2_strings</span>(<span style="color:#f92672">&amp;</span>WSAData);
 </span></span><span style="display:flex;"><span><span style="color:#a6e22e">generate_obfuscated_guid</span>(
 </span></span><span style="display:flex;"><span>    (LPOLESTR)<span style="color:#ae81ff">0x580E72</span>,
@@ -318,8 +319,8 @@
 </span></span><span style="display:flex;"><span>    MEMORY[<span style="color:#ae81ff">0x580A0C</span>],  <span style="color:#75715e">// SID hash
 </span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#f92672">&amp;</span>WSAData.szDescription[<span style="color:#ae81ff">64</span>],
 </span></span><span style="display:flex;"><span>    <span style="color:#ae81ff">0</span>);
-</span></span></code></pre></div><h3 id="7-thread-launch">7. Thread Launch</h3>
-<p>Finally, it calls <code>module_init()</code> (if flag <code>a1 &amp; 2</code> is set) and spawns the main worker thread:</p>
+</span></span></code></pre></div><h4 id="7-thread-launch">7. Thread Launch</h4>
+<p>Finally, it calls <strong>module_init()</strong> (if flag <strong>a1 &amp; 2</strong> is set) and spawns the main worker thread:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#a6e22e">CreateThreadWrapper</span>(<span style="color:#ae81ff">0</span>, StartAddress, <span style="color:#ae81ff">0</span>);
 </span></span><span style="display:flex;"><span><span style="color:#66d9ef">return</span> <span style="color:#ae81ff">1</span>;
 </span></span></code></pre></div>]]></description>

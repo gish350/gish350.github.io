@@ -62,16 +62,16 @@
 
   .title, h1.title {
     font-family: "Times New Roman", Times, serif !important;
-    font-size: 1.4rem !important;
+    font-size: 32px !important;
     font-weight: bold !important;
     font-style: italic !important;
     color: #000080 !important;
     text-shadow: 2px 2px 0px #808080 !important;
   }
 
-  h1:not(.title), h2, h3, .post-title, .post-title a, h2 a {
+  h1:not(.title), h2, h3,h4, .post-title, .post-title a, h2 a {
     font-family: "Arial", sans-serif !important;
-    font-size: 1.5rem !important;
+    font-size: 20px !important;
     font-weight: bold !important;
     color: #0000ee !important;
     text-decoration: underline !important;
@@ -240,21 +240,82 @@
     font-size: 12px !important;
   }
 
-  pre, code, .highlight pre {
-    border: none !important;
-    outline: none !important;
-    box-shadow: none !important;
-  }
 
 
+  
+ 
 
   .post-content h3, article h3 {
-    font-size: 1.15em !important;
+    font-size: 1.2em !important;
   }
 
-  .post-content h4, article h4 {
-    font-size: 1em !important;
+
+
+
+
+  details.custom-toc {
+    background: #d4d0c8;
+    border: 2px solid;
+    border-color: #ffffff #808080 #808080 #ffffff;
+    padding: 8px 14px;
+    margin: 15px 0 25px 0;
+    display: inline-block;
+    min-width: 280px;
   }
+
+  details.custom-toc summary {
+    cursor: pointer;
+    font-weight: bold;
+    color: #000080;
+    user-select: none;
+  }
+
+
+  #TableOfContents,
+  #TableOfContents ul,
+  #TableOfContents li,
+  #TableOfContents a {
+    background: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    text-transform: none !important;
+    font-weight: normal !important;
+  }
+
+  #TableOfContents {
+    margin-top: 8px !important;
+  }
+
+  #TableOfContents ul {
+    list-style-type: disc !important;
+    padding-left: 20px !important;
+    margin: 4px 0 !important;
+  }
+
+  #TableOfContents li {
+    display: list-item !important;
+    margin: 3px 0 !important;
+    color: #000000 !important;
+  }
+
+  #TableOfContents a {
+    display: inline !important;
+    color: #000080 !important;
+    text-decoration: underline !important;
+    font-size: 14px !important;
+  }
+
+  #TableOfContents a:hover {
+    color: #ff0000 !important;
+  }
+
+ 
+
+
 </style>
 <meta name="author" content="WhyNot Inc." />
 
@@ -416,7 +477,32 @@
     
     
     
-    
+    <div class="articleToc">
+    <nav id="TableOfContents">
+  <ul>
+    <li>
+      <ul>
+        <li><a href="#сетевая-инфраструктура">Сетевая инфраструктура</a></li>
+        <li><a href="#установка-kvm">Установка KVM</a></li>
+        <li><a href="#создание-виртуальных-машин">Создание виртуальных машин</a>
+          <ul>
+            <li><a href="#создание-виртуальной-сети">Создание виртуальной сети</a></li>
+            <li><a href="#создание-виртуальной-машины-с-pfsense">Создание виртуальной машины с PFSense</a></li>
+            <li><a href="#создание-виртуальной-машины-remnux-ubuntu-2404">Создание виртуальной машины Remnux (Ubuntu 24.04)</a></li>
+            <li><a href="#создание-виртуальной-машины-windows">Создание виртуальной машины Windows</a></li>
+            <li><a href="#дешифрование-tls---сертификатов">Дешифрование TLS - сертификатов</a></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</nav>
+    <hr />
+</div>
+
+   
+</details>
+
     <div><p>В этой статье показана настройка лаборатории для исследования вредоносного ПО с использованием KVM. Так же, как и VirtualBox или VMWare, KVM через Spice предлагает гостевые дополнения, позволяющие переносить образцы ПО с хост-компьютера на виртуальные машины. В отличие от VirtualBox или VMWare, KVM позволяет модифицировать код QEMU, что в свою очередь позволяет создавать более скрытные машины для запуска вредоносного ПО.</p>
 <h2 id="сетевая-инфраструктура">Сетевая инфраструктура</h2>
 <p>Возможность обеспечения виртуальной машины для анализа с доступом в интернет является важной составляющей полноценного анализа, поскольку многие современные вредоносные программы используют интернет-соединение для различных целей. Однако предоставление доступа к интернету требует дополнительных мер безопасности для защиты сети.</p>

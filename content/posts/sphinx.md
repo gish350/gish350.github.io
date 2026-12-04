@@ -6,7 +6,7 @@ draft = false
 While Sphinx Zbot is definitely showing its age, dissecting an old-school sample from 2015 like this is one of the best sandboxes for anyone getting into malware analysis. You get a clean, unobstructed look at raw WinAPI fundamentals, inter-process communication, classic cryptography, and low-level hooking. 
 
 ![main](/sphinx.webp)
-# NSIS Installer
+## NSIS Installer
 ```
 07ff5290bca33bcd25f479f468f9a0c0371b3aac25dc5bb846b55ba60ca658ed/
 ├── $PLUGINSDIR
@@ -17,7 +17,7 @@ While Sphinx Zbot is definitely showing its age, dissecting an old-school sample
 └── support_female.png
 ```
 
-# Infection chain
+## Infection chain
 
 ```
                                                                         ┌───────────────────────────────────────────────┐
@@ -51,10 +51,10 @@ While Sphinx Zbot is definitely showing its age, dissecting an old-school sample
 *Figure 1. Zeus Sphinx Infection Chain*
 
 
-# Execution flow
+## Execution flow
 
 
-## sirrah.dll!Chimney
+### sirrah.dll!Chimney
 
 The export **Chimney** is the heart of the loader.
 
@@ -66,7 +66,7 @@ void __cdecl Chimney(undefined4 param_1, int foreign_key,
 **param_4** is a key material, ***foreign_key*** is a secondary key, and **param_5** is a PID (passed later to **OpenProcess**-like logic). The function is **not a normal DLL entry point** — it's meant to be invoked by the NSIS stub after unpacking.
 
 
-### 1. Junk / opaque predicates (anti-analysis)
+#### 1. Junk / opaque predicates (anti-analysis)
 
 Between the string construction and the API resolution, there are large blocks of **dead code** built around globals:
 
@@ -75,7 +75,7 @@ Between the string construction and the API resolution, there are large blocks o
 
 These globals are never initialized meaningfully.
 
-### 2. Manual IAT parsing
+#### 2. Manual IAT parsing
 
 To obscure cross-references (XREFs) during static analysis, the loader doesn't call imported APIs directly. Instead, it manually parses its own PE headers in memory to extract function pointers from the Import Address Table (IAT):
 
@@ -87,7 +87,7 @@ eax     = (undefined4 *)(*(int *)(*(int *)(iRam0040003c + 0x400080) + 0x400010) 
 **iRam0040003c** reads the **e_lfanew** field from the DOS header (**ImageBase + 0x3c**), adding **0x400080** (**ImageBase + 0x80**) locates the **IMAGE_DIRECTORY_ENTRY_IMPORT** RVA, and **+ 0x400010** resolves the **FirstThunk** (IAT) pointer inside the first **IMAGE_IMPORT_DESCRIPTOR**. The loop iterates over **piVar16** (**OriginalFirstThunk**) and **eax** (**FirstThunk**) until **iVar5** hits specific IAT indices (**0x24** and **0x2e**), saving the resolved API addresses into local variables (**local_198** - GetProcAddress, **local_524** - GetModuleHandle) to be invoked indirectly later.
 
 
-### 3. String decryption
+#### 3. String decryption
 
 Before any real work, the loader decrypts its string table:
 
@@ -107,7 +107,7 @@ do {
 ![](/3.webp)
 *Figure 3. Decrypted ones*
 
-### 4. Process hollowing
+#### 4. Process hollowing
 
 After decryption, the code resolves the needed imports (**CreateProcessA**, **NtUnmapViewOfSection**, **VirtualAllocEx**, **ReadProcessMemory**, **WriteProcessMemory**, **SetThreadContext**, **ResumeThread**) and performs a  **process hollowing**:
 
@@ -134,14 +134,14 @@ After decryption, the code resolves the needed imports (**CreateProcessA**, **Nt
 
 
 
-# NSIS installer child process
+### NSIS installer child process
 
 
 Once  **sirrah.dll!Chimney** completes the initial setup, it spawns the NSIS Installer as a child process. The child process acts as a second-stage loader, and the very first thing it does is hide its API calls.
 
  The malware performs a  **PEB (Process Environment Block) walking** technique.
 
-### PEB Walking & ROR Hashing
+#### PEB Walking & ROR Hashing
 
 To evade static analysis and break cross-references, the loader traverses the **InMemoryOrderModuleList** inside the PEB. It reads the **BaseDllName** (or full path) of each loaded module and calculates a hash using a bitwise **Rotate Right (ROR)** operation.
 
@@ -188,7 +188,7 @@ struct _LIST_ENTRY *peb_walk_and_ror()
 5. If the resulting hash matches **0x6A4ABC5B** (**1783282779** in decimal), it returns the module's base address (**Flink[2].Flink**).
 
 
-### The Main Init Routine
+#### The Main Init Routine
 
 After the PEB walking, the loader calls **sub_413BDB**. This is the  initialization function for the Zbot payload. It takes a flag (**a1**) that controls whether the malware resolves imports manually (stealth mode) or uses standard WinAPIs.
 
@@ -196,7 +196,7 @@ After the PEB walking, the loader calls **sub_413BDB**. This is the  initializat
 char __stdcall sub_413BDB(char a1)
 ```
 
-### 1. Manual Import Resolution (Stealth Mode)
+#### 1. Manual Import Resolution (Stealth Mode)
 
 If **a1 & 1** is set, the malware avoids using **GetModuleHandleW**/**GetProcAddress** directly. Instead, it uses the previously found module base (**MEMORY[0x580A18]**) and calls **search_funcs_in_export** to find **GetProcAddress** and **LoadLibraryA**. Then it walks the Import Address Table (IAT) of the current module and resolves every import manually:
 
@@ -208,7 +208,7 @@ v15 = search_funcs_in_export(aLoadlibrarya);
 
 No plaintext API names in the IAT.
 
-### 2. Resolving Native APIs
+#### 2. Resolving Native APIs
 
 After imports are resolved, it loads `ntdll.dll` (via a xor-decrypted string) and resolves a set of native APIs:
 
@@ -229,7 +229,7 @@ MEMORY[0x580A38] = GetProcAddress(..., aNtunmapviewofs);
 - **Process information** (**NtQueryInformationProcess**)
 - **Manual DLL loading** (**LdrLoadDll**, **LdrGetDllHandle**)
 
-### 3. Environment Setup
+#### 3. Environment Setup
 
 The function then sets up the runtime environment:
 
@@ -240,7 +240,7 @@ The function then sets up the runtime environment:
 - Creates an event for inter-thread signaling.
 
 
-### Custom initialization routine
+#### Custom initialization routine
 ```c
 void __stdcall GetSomeSystemInfo(LPSYSTEM_INFO lpSystemInfo)
 {
@@ -273,7 +273,7 @@ it’s a routine that fingerprints the host environment and populates global sta
 
 In short, it’s a  setup wrapper used to gather system context and prepare unrestricted permissions before executing core logic.
 
-### 4. Token & SID Fingerprinting
+#### 4. Token & SID Fingerprinting
 
 Interesting part: it extracts the current process token and computes a CRC32 hash of the user's SID:
 
@@ -286,7 +286,7 @@ MEMORY[0x580A08] = GetLengthSid(*v10);
 
 This SID hash is later used to generate a unique bot ID (GUID). This is how Zbot identifies infected machines.
 
-### 5. Some Checks
+#### 5. Some Checks
 
 Before proceeding, it resolves the target PE section and checks its execution path:
 
@@ -371,7 +371,7 @@ Before proceeding, it resolves the target PE section and checks its execution pa
 
 If either check fails, the function returns **0** and the malware stops.
 
-### 6. C2 Configuration & Bot GUID
+#### 6. C2 Configuration & Bot GUID
 Once the environment checks pass, the malware calls  some routine. Inside this routine, a bitwise XOR operation is used to decode the obfuscated configuration strings. By setting a breakpoint right after this call and inspecting the memory dump at **0x0019FE54**, we can see the Tor C2 URL emerge in plaintext from the seemingly random bytes: **kdsk3afdiolpgejs.onion/sphinx/config.bin**
 
 
@@ -391,7 +391,7 @@ generate_obfuscated_guid(
     0);
 ```
 
-### 7. Thread Launch
+#### 7. Thread Launch
 
 Finally, it calls **module_init()** (if flag **a1 & 2** is set) and spawns the main worker thread:
 
