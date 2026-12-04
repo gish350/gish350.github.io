@@ -187,3 +187,215 @@ struct _LIST_ENTRY *peb_walk_and_ror()
 4. It converts characters to uppercase, then updates the hash: **hash = ROR(hash, 13) + character**
 5. If the resulting hash matches **0x6A4ABC5B** (**1783282779** in decimal), it returns the module's base address (**Flink[2].Flink**).
 
+
+### The Main Init Routine
+
+After the PEB walking, the loader calls **sub_413BDB**. This is the  initialization function for the Zbot payload. It takes a flag (**a1**) that controls whether the malware resolves imports manually (stealth mode) or uses standard WinAPIs.
+
+```c
+char __stdcall sub_413BDB(char a1)
+```
+
+### 1. Manual Import Resolution (Stealth Mode)
+
+If **a1 & 1** is set, the malware avoids using **GetModuleHandleW**/**GetProcAddress** directly. Instead, it uses the previously found module base (**MEMORY[0x580A18]**) and calls **search_funcs_in_export** to find **GetProcAddress** and **LoadLibraryA**. Then it walks the Import Address Table (IAT) of the current module and resolves every import manually:
+
+```c
+v14 = search_funcs_in_export(aGetprocaddress);
+v15 = search_funcs_in_export(aLoadlibrarya);
+// ... walk IAT, call v15 (LoadLibraryA) and v14 (GetProcAddress) for each entry
+```
+
+No plaintext API names in the IAT.
+
+### 2. Resolving Native APIs
+
+After imports are resolved, it loads `ntdll.dll` (via a xor-decrypted string) and resolves a set of native APIs:
+
+```c
+MEMORY[0x580A1C] = GetModuleHandleW(ModuleName); // ntdll.dll
+MEMORY[0x580A20] = GetProcAddress(..., aNtcreatethread);
+MEMORY[0x580A24] = GetProcAddress(..., aNtcreateuserpr);
+MEMORY[0x580A28] = GetProcAddress(..., aNtqueryinforma);
+MEMORY[0x580A2C] = GetProcAddress(..., aRtluserthreads);
+MEMORY[0x580A30] = GetProcAddress(..., aLdrloaddll);
+MEMORY[0x580A34] = GetProcAddress(..., aLdrgetdllhandl);
+MEMORY[0x580A38] = GetProcAddress(..., aNtunmapviewofs);
+```
+
+**Why these APIs?** They are used for:
+- **Process injection** (**NtCreateThread**, **NtUnmapViewOfSection**)
+- **Process creation** (**NtCreateUserProcess**)
+- **Process information** (**NtQueryInformationProcess**)
+- **Manual DLL loading** (**LdrLoadDll**, **LdrGetDllHandle**)
+
+### 3. Environment Setup
+
+The function then sets up the runtime environment:
+
+- Creates a private heap (**HeapCreate**) or falls back to the process heap.
+- Initializes a critical section for thread synchronization.
+- Calls **WSAStartup** — the malware is preparing for network communication.
+- Collects system info.
+- Creates an event for inter-thread signaling.
+
+
+### Custom initialization routine
+```c
+void __stdcall GetSomeSystemInfo(LPSYSTEM_INFO lpSystemInfo)
+{
+  char v1; // al
+  int v2; // ebx
+
+  v2 = v1 & 1;
+  if ( (v1 & 1) == 0 && isWOW64() )
+    MEMORY[0x580A00] |= 1u;
+  MEMORY[0x580A5C] = InitUnrestrictedSecurityAttributes((void *)0x580A48, (_DWORD *)0x580A3C);
+  if ( MEMORY[0x580A5C] )
+  {
+    if ( !v2 )
+      get_volume_GUID((LPCLSID)0x580C7C);
+    MEMORY[0x580C6C] = GetOSVersion();
+    if ( MEMORY[0x580C6C] >= 2u )
+    {
+      MEMORY[0x580C70] = GetIntegrityLevel();
+      if ( !MEMORY[0x580C70] && MEMORY[0x580C6C] < 4u )
+        MEMORY[0x580C70] = 2;
+    }
+  }
+}
+```
+it’s a routine that fingerprints the host environment and populates global state variables:
+
+- **WOW64 Check:** Inspects an incoming flag in **al** (**v1 & 1**) and calls **isWOW64()**, setting a bitmask at **0x580A00** if running as a 32-bit process on 64-bit Windows.
+- **Permissive Security:** Calls **InitUnrestrictedSecurityAttributes** to set up open access permissions (likely a **NULL** DACL) for newly created objects.
+- **Host Fingerprinting:** If security initialization succeeds, it fetches the disk volume GUID (**get_volume_GUID**), resolves the OS version (**GetOSVersion**), and checks the process integrity level (**GetIntegrityLevel**)—defaulting to Medium Integrity (**2**) on older OS builds if the check returns **0**.
+
+In short, it’s a  setup wrapper used to gather system context and prepare unrestricted permissions before executing core logic.
+
+### 4. Token & SID Fingerprinting
+
+Interesting part: it extracts the current process token and computes a CRC32 hash of the user's SID:
+
+```c
+v10 = GetTokenInfoWrapper((HANDLE)0xFFFFFFFF, (LPVOID)0x580A10);
+MEMORY[0x580A04] = v10;
+MEMORY[0x580A08] = GetLengthSid(*v10);
+*(_DWORD *)&MEMORY[0x580A0C] = crc_32(*MEMORY[0x580A04], MEMORY[0x580A08]);
+```
+
+This SID hash is later used to generate a unique bot ID (GUID). This is how Zbot identifies infected machines.
+
+### 5. Some Checks
+
+Before proceeding, it resolves the target PE section and checks its execution path:
+
+- **Third PE section lookup** function — locates the 3rd PE section in memory (e.g., **.data** or **.rsrc**), verifies read access, and saves its RVA for later use.
+    
+```c
+	int v0; // eax
+	int v1; // eax
+	char *v2; // esi
+	
+	// Get IMAGE_NT_HEADERS (ImageBase + e_lfanew)
+	v0 = MEMORY[0x580A14] + *(_DWORD *)(MEMORY[0x580A14] + 60);
+	
+	// Ensure PE has at least 3 sections (NumberOfSections > 2)
+	if ( *(_WORD *)(v0 + 6) <= 2u )
+	  return 0;
+	
+	// Locate 3rd IMAGE_SECTION_HEADER: OptionalHeader (v0 + 24) +    SizeOfOptionalHeader + 2 * 40 bytes
+	v1 = *(unsigned __int16 *)(v0 + 20) + v0 + 104;
+	
+	// Calculate 3rd section VA (ImageBase + VirtualAddress)
+	v2 = (char *)(MEMORY[0x580A14] + *(_DWORD *)(v1 + 12));
+	
+	// Verify section memory is readable using Misc.VirtualSize
+	if ( IsBadReadPtr(v2, *(_DWORD *)(v1 + 8)) )
+	  v2 = 0;
+	if ( !v2 )
+	  return 0;
+	
+	// Store 3rd section RVA (VA - ImageBase) in global variable
+	MEMORY[0x580EC4] = &v2[-MEMORY[0x580A14]];
+	return 1;
+```
+        
+- **Execution path flags function**  — checks if the current binary path matches one of 7 predefined Windows system directories (via **CSIDL** and XOR-decrypted filenames) and updates the global state bitmask accordingly.
+```c
+  char __stdcall detect_execution_folder(char a1)
+{
+  int v1; // ebx
+  unsigned int v2; // edi
+  _BYTE v4[656]; // [esp+Ch] [ebp-498h] BYREF
+  WCHAR pszPath[260]; // [esp+29Ch] [ebp-208h] BYREF
+
+  // Check if path verification flag (bit 0) is set
+  if ( (a1 & 1) != 0 )
+  {
+    if ( MEMORY[0x580C70] > 1u )
+    {
+      v1 = 0;
+      v2 = 0;
+      while ( 1 )
+      {
+        // Decrypt target filename/subpath using XOR key from table
+        decipher_xor(word_402960[v2 / 2], (int)v4);
+
+        // Resolve system folder by CSIDL, append decrypted name, and compare with current path (MEMORY[0x580A60])
+        if ( !SHGetFolderPathW(0, dword_402968[v2 / 4], 0, 0, pszPath)
+          && (unsigned __int8)PathNameCombineWrapper(pszPath, pszPath)
+          && !lstrcmpiW(pszPath, MEMORY[0x580A60]) )
+        {
+          break;
+        }
+
+        // Advance to next 12-byte entry (7 entries total: 0x54 / 12)
+        v2 += 12;
+        ++v1;
+        if ( v2 >= 0x54 )
+          return 1;
+      }
+      // Match found: apply corresponding bitmask flag to global state
+      MEMORY[0x580A00] |= dword_402964[3 * v1];
+    }
+  }
+  // Fallback: if bit 0 of global state is already set, apply default flags (0x1E0)
+  else if ( (MEMORY[0x580A00] & 1) != 0 )
+  {
+    MEMORY[0x580A00] |= 0x1E0u;
+  }
+  return 1;
+}
+```
+
+If either check fails, the function returns **0** and the malware stops.
+
+### 6. C2 Configuration & Bot GUID
+Once the environment checks pass, the malware calls  some routine. Inside this routine, a bitwise XOR operation is used to decode the obfuscated configuration strings. By setting a breakpoint right after this call and inspecting the memory dump at **0x0019FE54**, we can see the Tor C2 URL emerge in plaintext from the seemingly random bytes: **kdsk3afdiolpgejs.onion/sphinx/config.bin**
+
+
+
+![](/Untitled.webp)
+*Figure 5. Decrypted string*
+
+Afterwards, ****generate_obfuscated_guid**** is called to compute a unique bot identifier (GUID) based on the system's SID hash and host parameters. Specifically, the routine begins by copying a 16-byte static base template (**a2**) into a local **GUID** structure and applies a two-stage XOR obfuscation: the first 8 bytes (**Data1**, **Data2**, and **Data3**) are XORed with a 32-bit value passed via the **EAX** register (representing the SID hash), while the remaining 8 bytes (**Data4**) are iteratively XORed against a 4-byte host parameter passed on the stack (**a3**). Next, if an optional RC4 state pointer (**a4**) is provided, the function copies a 258-byte RC4 context (**0x102** bytes) and encrypts the entire 16-byte **GUID** buffer in place. Finally, depending on the **a5** flag, it prepends a Windows object namespace prefix (**Local\** or **Global\**) before calling **StringFromGUID2** to serialize the resulting bytes into a standard **{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}** wide-character string.
+
+```c
+decrypt_c2_strings(&WSAData);
+generate_obfuscated_guid(
+    (LPOLESTR)0x580E72,
+    (const void *)0x580C7C,
+    MEMORY[0x580A0C],  // SID hash
+    &WSAData.szDescription[64],
+    0);
+```
+
+### 7. Thread Launch
+
+Finally, it calls **module_init()** (if flag **a1 & 2** is set) and spawns the main worker thread:
+
+```c
+CreateThreadWrapper(0, StartAddress, 0);
+return 1;
+```

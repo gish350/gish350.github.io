@@ -239,6 +239,19 @@
     padding: 10px 0 !important;
     font-size: 12px !important;
   }
+
+
+
+  
+ 
+
+  .post-content h3, article h3 {
+    font-size: 1.2em !important;
+  }
+
+  .post-content h4, article h4 {
+    font-size: 1.15em !important;
+  }
 </style>
 <meta name="author" content="WhyNot Inc." />
 
@@ -447,8 +460,8 @@ NSIS Installer 07ff5290bca33bcd25f479f468f9a0c0371b3aac25dc5bb846b55ba60ca658ed/
 <h3 id="1-junk--opaque-predicates-anti-analysis">1. Junk / opaque predicates (anti-analysis)</h3>
 <p>Between the string construction and the API resolution, there are large blocks of <strong>dead code</strong> built around globals:</p>
 <p><img src="/1.webp" alt="">
-<em>Figure 1. Junk code</em>
-These globals are never initialized meaningfully.</p>
+<em>Figure 1. Junk code</em></p>
+<p>These globals are never initialized meaningfully.</p>
 <h3 id="2-manual-iat-parsing">2. Manual IAT parsing</h3>
 <p>To obscure cross-references (XREFs) during static analysis, the loader doesn&rsquo;t call imported APIs directly. Instead, it manually parses its own PE headers in memory to extract function pointers from the Import Address Table (IAT):</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>piVar16 <span style="color:#f92672">=</span> (<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(<span style="color:#f92672">*</span>(<span style="color:#66d9ef">int</span> <span style="color:#f92672">*</span>)(iRam0040003c <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400080</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>) <span style="color:#f92672">+</span> <span style="color:#ae81ff">0x400000</span>);
@@ -489,7 +502,7 @@ These globals are never initialized meaningfully.</p>
 <p>Applies the modified context via <strong>SetThreadContext</strong>.</p>
 </li>
 <li>
-<p>**Sleep ** before resuming</p>
+<p><strong>Sleep</strong> before resuming</p>
 </li>
 <li>
 <p>Finally launching the hollowed process via <strong>ResumeThread</strong>.</p>
@@ -497,7 +510,219 @@ These globals are never initialized meaningfully.</p>
 </ol>
 <p><img src="/4.webp" alt="">
 <em>Figure 4. Last stage before resume hollowed process</em></p>
-</div>
+<h1 id="nsis-installer-child-process">NSIS installer child process</h1>
+<p>Once  <strong>sirrah.dll!Chimney</strong> completes the initial setup, it spawns the NSIS Installer as a child process. The child process acts as a second-stage loader, and the very first thing it does is hide its API calls.</p>
+<p>The malware performs a  <strong>PEB (Process Environment Block) walking</strong> technique.</p>
+<h3 id="peb-walking--ror-hashing">PEB Walking &amp; ROR Hashing</h3>
+<p>To evade static analysis and break cross-references, the loader traverses the <strong>InMemoryOrderModuleList</strong> inside the PEB. It reads the <strong>BaseDllName</strong> (or full path) of each loaded module and calculates a hash using a bitwise <strong>Rotate Right (ROR)</strong> operation.</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">struct</span> _LIST_ENTRY <span style="color:#f92672">*</span><span style="color:#a6e22e">peb_walk_and_ror</span>()
+</span></span><span style="display:flex;"><span>{
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">struct</span> _LIST_ENTRY <span style="color:#f92672">*</span>Flink; <span style="color:#75715e">// edx
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  ...
+</span></span><span style="display:flex;"><span>  Flink <span style="color:#f92672">=</span> <span style="color:#a6e22e">NtCurrentPeb</span>()<span style="color:#f92672">-&gt;</span>Ldr<span style="color:#f92672">-&gt;</span>InMemoryOrderModuleList.Flink;
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">do</span>
+</span></span><span style="display:flex;"><span>  {
+</span></span><span style="display:flex;"><span>    v1 <span style="color:#f92672">=</span> Flink[<span style="color:#ae81ff">5</span>].Flink; <span style="color:#75715e">// Points to the UNICODE_STRING buffer (module name)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    v2 <span style="color:#f92672">=</span> <span style="color:#ae81ff">24</span>;             <span style="color:#75715e">// Length of the string to hash
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    v3 <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>;
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">do</span>
+</span></span><span style="display:flex;"><span>    {
+</span></span><span style="display:flex;"><span>      Flink_low <span style="color:#f92672">=</span> <span style="color:#a6e22e">LOBYTE</span>(v1<span style="color:#f92672">-&gt;</span>Flink);
+</span></span><span style="display:flex;"><span>      v1 <span style="color:#f92672">=</span> (<span style="color:#66d9ef">struct</span> _LIST_ENTRY <span style="color:#f92672">*</span>)((<span style="color:#66d9ef">char</span> <span style="color:#f92672">*</span>)v1 <span style="color:#f92672">+</span> <span style="color:#ae81ff">1</span>);
+</span></span><span style="display:flex;"><span>      
+</span></span><span style="display:flex;"><span>      <span style="color:#75715e">// Simple uppercase conversion
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>      <span style="color:#66d9ef">if</span> ( (<span style="color:#66d9ef">char</span>)Flink_low <span style="color:#f92672">&gt;=</span> <span style="color:#ae81ff">97</span> )
+</span></span><span style="display:flex;"><span>        <span style="color:#a6e22e">LOBYTE</span>(Flink_low) <span style="color:#f92672">=</span> Flink_low <span style="color:#f92672">-</span> <span style="color:#ae81ff">32</span>; 
+</span></span><span style="display:flex;"><span>        
+</span></span><span style="display:flex;"><span>      <span style="color:#75715e">// Hashing: ROR(accumulator, 13) + current_char
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>      v3 <span style="color:#f92672">=</span> Flink_low <span style="color:#f92672">+</span> <span style="color:#a6e22e">__ROR4__</span>(v3, <span style="color:#ae81ff">13</span>); 
+</span></span><span style="display:flex;"><span>      <span style="color:#f92672">--</span>v2;
+</span></span><span style="display:flex;"><span>    }
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">while</span> ( v2 );
+</span></span><span style="display:flex;"><span>    
+</span></span><span style="display:flex;"><span>    result <span style="color:#f92672">=</span> Flink[<span style="color:#ae81ff">2</span>].Flink; <span style="color:#75715e">// Module Base Address
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    Flink <span style="color:#f92672">=</span> Flink<span style="color:#f92672">-&gt;</span>Flink;
+</span></span><span style="display:flex;"><span>  }
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">while</span> ( v3 <span style="color:#f92672">!=</span> <span style="color:#ae81ff">1783282779</span> ); <span style="color:#75715e">// Compare with the target hash
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">return</span> result;
+</span></span><span style="display:flex;"><span>}
+</span></span></code></pre></div><p><strong>How it works:</strong></p>
+<ol>
+<li>It starts at <strong>NtCurrentPeb()-&gt;Ldr-&gt;InMemoryOrderModuleList</strong>.</li>
+<li>It iterates through the loaded modules. <strong>Flink[5].Flink</strong> points to the <strong>Buffer</strong> of the <strong>UNICODE_STRING</strong> containing the module name.</li>
+<li>It processes exactly 24 characters (likely a full path, e.g., <strong>C:\Windows\System32\kernel32.dll</strong>).</li>
+<li>It converts characters to uppercase, then updates the hash: <strong>hash = ROR(hash, 13) + character</strong></li>
+<li>If the resulting hash matches <strong>0x6A4ABC5B</strong> (<strong>1783282779</strong> in decimal), it returns the module&rsquo;s base address (<strong>Flink[2].Flink</strong>).</li>
+</ol>
+<h3 id="the-main-init-routine">The Main Init Routine</h3>
+<p>After the PEB walking, the loader calls <strong>sub_413BDB</strong>. This is the  initialization function for the Zbot payload. It takes a flag (<strong>a1</strong>) that controls whether the malware resolves imports manually (stealth mode) or uses standard WinAPIs.</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">char</span> <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">sub_413BDB</span>(<span style="color:#66d9ef">char</span> a1)
+</span></span></code></pre></div><h3 id="1-manual-import-resolution-stealth-mode">1. Manual Import Resolution (Stealth Mode)</h3>
+<p>If <strong>a1 &amp; 1</strong> is set, the malware avoids using <strong>GetModuleHandleW</strong>/<strong>GetProcAddress</strong> directly. Instead, it uses the previously found module base (<strong>MEMORY[0x580A18]</strong>) and calls <strong>search_funcs_in_export</strong> to find <strong>GetProcAddress</strong> and <strong>LoadLibraryA</strong>. Then it walks the Import Address Table (IAT) of the current module and resolves every import manually:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>v14 <span style="color:#f92672">=</span> <span style="color:#a6e22e">search_funcs_in_export</span>(aGetprocaddress);
+</span></span><span style="display:flex;"><span>v15 <span style="color:#f92672">=</span> <span style="color:#a6e22e">search_funcs_in_export</span>(aLoadlibrarya);
+</span></span><span style="display:flex;"><span><span style="color:#75715e">// ... walk IAT, call v15 (LoadLibraryA) and v14 (GetProcAddress) for each entry
+</span></span></span></code></pre></div><p>No plaintext API names in the IAT.</p>
+<h3 id="2-resolving-native-apis">2. Resolving Native APIs</h3>
+<p>After imports are resolved, it loads <code>ntdll.dll</code> (via a xor-decrypted string) and resolves a set of native APIs:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A1C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetModuleHandleW</span>(ModuleName); <span style="color:#75715e">// ntdll.dll
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>MEMORY[<span style="color:#ae81ff">0x580A20</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtcreatethread);
+</span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A24</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtcreateuserpr);
+</span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A28</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtqueryinforma);
+</span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A2C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aRtluserthreads);
+</span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A30</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aLdrloaddll);
+</span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A34</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aLdrgetdllhandl);
+</span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A38</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtunmapviewofs);
+</span></span></code></pre></div><p><strong>Why these APIs?</strong> They are used for:</p>
+<ul>
+<li><strong>Process injection</strong> (<strong>NtCreateThread</strong>, <strong>NtUnmapViewOfSection</strong>)</li>
+<li><strong>Process creation</strong> (<strong>NtCreateUserProcess</strong>)</li>
+<li><strong>Process information</strong> (<strong>NtQueryInformationProcess</strong>)</li>
+<li><strong>Manual DLL loading</strong> (<strong>LdrLoadDll</strong>, <strong>LdrGetDllHandle</strong>)</li>
+</ul>
+<h3 id="3-environment-setup">3. Environment Setup</h3>
+<p>The function then sets up the runtime environment:</p>
+<ul>
+<li>Creates a private heap (<strong>HeapCreate</strong>) or falls back to the process heap.</li>
+<li>Initializes a critical section for thread synchronization.</li>
+<li>Calls <strong>WSAStartup</strong> — the malware is preparing for network communication.</li>
+<li>Collects system info.</li>
+<li>Creates an event for inter-thread signaling.</li>
+</ul>
+<h3 id="custom-initialization-routine">Custom initialization routine</h3>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">void</span> <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">GetSomeSystemInfo</span>(LPSYSTEM_INFO lpSystemInfo)
+</span></span><span style="display:flex;"><span>{
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">char</span> v1; <span style="color:#75715e">// al
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  <span style="color:#66d9ef">int</span> v2; <span style="color:#75715e">// ebx
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>
+</span></span><span style="display:flex;"><span>  v2 <span style="color:#f92672">=</span> v1 <span style="color:#f92672">&amp;</span> <span style="color:#ae81ff">1</span>;
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">if</span> ( (v1 <span style="color:#f92672">&amp;</span> <span style="color:#ae81ff">1</span>) <span style="color:#f92672">==</span> <span style="color:#ae81ff">0</span> <span style="color:#f92672">&amp;&amp;</span> <span style="color:#a6e22e">isWOW64</span>() )
+</span></span><span style="display:flex;"><span>    MEMORY[<span style="color:#ae81ff">0x580A00</span>] <span style="color:#f92672">|=</span> <span style="color:#ae81ff">1u</span>;
+</span></span><span style="display:flex;"><span>  MEMORY[<span style="color:#ae81ff">0x580A5C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">InitUnrestrictedSecurityAttributes</span>((<span style="color:#66d9ef">void</span> <span style="color:#f92672">*</span>)<span style="color:#ae81ff">0x580A48</span>, (_DWORD <span style="color:#f92672">*</span>)<span style="color:#ae81ff">0x580A3C</span>);
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">if</span> ( MEMORY[<span style="color:#ae81ff">0x580A5C</span>] )
+</span></span><span style="display:flex;"><span>  {
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">if</span> ( <span style="color:#f92672">!</span>v2 )
+</span></span><span style="display:flex;"><span>      <span style="color:#a6e22e">get_volume_GUID</span>((LPCLSID)<span style="color:#ae81ff">0x580C7C</span>);
+</span></span><span style="display:flex;"><span>    MEMORY[<span style="color:#ae81ff">0x580C6C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetOSVersion</span>();
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">if</span> ( MEMORY[<span style="color:#ae81ff">0x580C6C</span>] <span style="color:#f92672">&gt;=</span> <span style="color:#ae81ff">2u</span> )
+</span></span><span style="display:flex;"><span>    {
+</span></span><span style="display:flex;"><span>      MEMORY[<span style="color:#ae81ff">0x580C70</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetIntegrityLevel</span>();
+</span></span><span style="display:flex;"><span>      <span style="color:#66d9ef">if</span> ( <span style="color:#f92672">!</span>MEMORY[<span style="color:#ae81ff">0x580C70</span>] <span style="color:#f92672">&amp;&amp;</span> MEMORY[<span style="color:#ae81ff">0x580C6C</span>] <span style="color:#f92672">&lt;</span> <span style="color:#ae81ff">4u</span> )
+</span></span><span style="display:flex;"><span>        MEMORY[<span style="color:#ae81ff">0x580C70</span>] <span style="color:#f92672">=</span> <span style="color:#ae81ff">2</span>;
+</span></span><span style="display:flex;"><span>    }
+</span></span><span style="display:flex;"><span>  }
+</span></span><span style="display:flex;"><span>}
+</span></span></code></pre></div><p>it’s a routine that fingerprints the host environment and populates global state variables:</p>
+<ul>
+<li><strong>WOW64 Check:</strong> Inspects an incoming flag in <strong>al</strong> (<strong>v1 &amp; 1</strong>) and calls <strong>isWOW64()</strong>, setting a bitmask at <strong>0x580A00</strong> if running as a 32-bit process on 64-bit Windows.</li>
+<li><strong>Permissive Security:</strong> Calls <strong>InitUnrestrictedSecurityAttributes</strong> to set up open access permissions (likely a <strong>NULL</strong> DACL) for newly created objects.</li>
+<li><strong>Host Fingerprinting:</strong> If security initialization succeeds, it fetches the disk volume GUID (<strong>get_volume_GUID</strong>), resolves the OS version (<strong>GetOSVersion</strong>), and checks the process integrity level (<strong>GetIntegrityLevel</strong>)—defaulting to Medium Integrity (<strong>2</strong>) on older OS builds if the check returns <strong>0</strong>.</li>
+</ul>
+<p>In short, it’s a  setup wrapper used to gather system context and prepare unrestricted permissions before executing core logic.</p>
+<h3 id="4-token--sid-fingerprinting">4. Token &amp; SID Fingerprinting</h3>
+<p>Interesting part: it extracts the current process token and computes a CRC32 hash of the user&rsquo;s SID:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>v10 <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetTokenInfoWrapper</span>((HANDLE)<span style="color:#ae81ff">0xFFFFFFFF</span>, (LPVOID)<span style="color:#ae81ff">0x580A10</span>);
+</span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A04</span>] <span style="color:#f92672">=</span> v10;
+</span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A08</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetLengthSid</span>(<span style="color:#f92672">*</span>v10);
+</span></span><span style="display:flex;"><span><span style="color:#f92672">*</span>(_DWORD <span style="color:#f92672">*</span>)<span style="color:#f92672">&amp;</span>MEMORY[<span style="color:#ae81ff">0x580A0C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">crc_32</span>(<span style="color:#f92672">*</span>MEMORY[<span style="color:#ae81ff">0x580A04</span>], MEMORY[<span style="color:#ae81ff">0x580A08</span>]);
+</span></span></code></pre></div><p>This SID hash is later used to generate a unique bot ID (GUID). This is how Zbot identifies infected machines.</p>
+<h3 id="5-some-checks">5. Some Checks</h3>
+<p>Before proceeding, it resolves the target PE section and checks its execution path:</p>
+<ul>
+<li><strong>Third PE section lookup</strong> function — locates the 3rd PE section in memory (e.g., <strong>.data</strong> or <strong>.rsrc</strong>), verifies read access, and saves its RVA for later use.</li>
+</ul>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>	<span style="color:#66d9ef">int</span> v0; <span style="color:#75715e">// eax
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	<span style="color:#66d9ef">int</span> v1; <span style="color:#75715e">// eax
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	<span style="color:#66d9ef">char</span> <span style="color:#f92672">*</span>v2; <span style="color:#75715e">// esi
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	
+</span></span><span style="display:flex;"><span>	<span style="color:#75715e">// Get IMAGE_NT_HEADERS (ImageBase + e_lfanew)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	v0 <span style="color:#f92672">=</span> MEMORY[<span style="color:#ae81ff">0x580A14</span>] <span style="color:#f92672">+</span> <span style="color:#f92672">*</span>(_DWORD <span style="color:#f92672">*</span>)(MEMORY[<span style="color:#ae81ff">0x580A14</span>] <span style="color:#f92672">+</span> <span style="color:#ae81ff">60</span>);
+</span></span><span style="display:flex;"><span>	
+</span></span><span style="display:flex;"><span>	<span style="color:#75715e">// Ensure PE has at least 3 sections (NumberOfSections &gt; 2)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	<span style="color:#66d9ef">if</span> ( <span style="color:#f92672">*</span>(_WORD <span style="color:#f92672">*</span>)(v0 <span style="color:#f92672">+</span> <span style="color:#ae81ff">6</span>) <span style="color:#f92672">&lt;=</span> <span style="color:#ae81ff">2u</span> )
+</span></span><span style="display:flex;"><span>	  <span style="color:#66d9ef">return</span> <span style="color:#ae81ff">0</span>;
+</span></span><span style="display:flex;"><span>	
+</span></span><span style="display:flex;"><span>	<span style="color:#75715e">// Locate 3rd IMAGE_SECTION_HEADER: OptionalHeader (v0 + 24) +    SizeOfOptionalHeader + 2 * 40 bytes
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	v1 <span style="color:#f92672">=</span> <span style="color:#f92672">*</span>(<span style="color:#66d9ef">unsigned</span> <span style="color:#66d9ef">__int16</span> <span style="color:#f92672">*</span>)(v0 <span style="color:#f92672">+</span> <span style="color:#ae81ff">20</span>) <span style="color:#f92672">+</span> v0 <span style="color:#f92672">+</span> <span style="color:#ae81ff">104</span>;
+</span></span><span style="display:flex;"><span>	
+</span></span><span style="display:flex;"><span>	<span style="color:#75715e">// Calculate 3rd section VA (ImageBase + VirtualAddress)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	v2 <span style="color:#f92672">=</span> (<span style="color:#66d9ef">char</span> <span style="color:#f92672">*</span>)(MEMORY[<span style="color:#ae81ff">0x580A14</span>] <span style="color:#f92672">+</span> <span style="color:#f92672">*</span>(_DWORD <span style="color:#f92672">*</span>)(v1 <span style="color:#f92672">+</span> <span style="color:#ae81ff">12</span>));
+</span></span><span style="display:flex;"><span>	
+</span></span><span style="display:flex;"><span>	<span style="color:#75715e">// Verify section memory is readable using Misc.VirtualSize
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	<span style="color:#66d9ef">if</span> ( <span style="color:#a6e22e">IsBadReadPtr</span>(v2, <span style="color:#f92672">*</span>(_DWORD <span style="color:#f92672">*</span>)(v1 <span style="color:#f92672">+</span> <span style="color:#ae81ff">8</span>)) )
+</span></span><span style="display:flex;"><span>	  v2 <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>;
+</span></span><span style="display:flex;"><span>	<span style="color:#66d9ef">if</span> ( <span style="color:#f92672">!</span>v2 )
+</span></span><span style="display:flex;"><span>	  <span style="color:#66d9ef">return</span> <span style="color:#ae81ff">0</span>;
+</span></span><span style="display:flex;"><span>	
+</span></span><span style="display:flex;"><span>	<span style="color:#75715e">// Store 3rd section RVA (VA - ImageBase) in global variable
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>	MEMORY[<span style="color:#ae81ff">0x580EC4</span>] <span style="color:#f92672">=</span> <span style="color:#f92672">&amp;</span>v2[<span style="color:#f92672">-</span>MEMORY[<span style="color:#ae81ff">0x580A14</span>]];
+</span></span><span style="display:flex;"><span>	<span style="color:#66d9ef">return</span> <span style="color:#ae81ff">1</span>;
+</span></span></code></pre></div><ul>
+<li><strong>Execution path flags function</strong>  — checks if the current binary path matches one of 7 predefined Windows system directories (via <strong>CSIDL</strong> and XOR-decrypted filenames) and updates the global state bitmask accordingly.</li>
+</ul>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>  <span style="color:#66d9ef">char</span> <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">detect_execution_folder</span>(<span style="color:#66d9ef">char</span> a1)
+</span></span><span style="display:flex;"><span>{
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">int</span> v1; <span style="color:#75715e">// ebx
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  <span style="color:#66d9ef">unsigned</span> <span style="color:#66d9ef">int</span> v2; <span style="color:#75715e">// edi
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  _BYTE v4[<span style="color:#ae81ff">656</span>]; <span style="color:#75715e">// [esp+Ch] [ebp-498h] BYREF
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  WCHAR pszPath[<span style="color:#ae81ff">260</span>]; <span style="color:#75715e">// [esp+29Ch] [ebp-208h] BYREF
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>
+</span></span><span style="display:flex;"><span>  <span style="color:#75715e">// Check if path verification flag (bit 0) is set
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  <span style="color:#66d9ef">if</span> ( (a1 <span style="color:#f92672">&amp;</span> <span style="color:#ae81ff">1</span>) <span style="color:#f92672">!=</span> <span style="color:#ae81ff">0</span> )
+</span></span><span style="display:flex;"><span>  {
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">if</span> ( MEMORY[<span style="color:#ae81ff">0x580C70</span>] <span style="color:#f92672">&gt;</span> <span style="color:#ae81ff">1u</span> )
+</span></span><span style="display:flex;"><span>    {
+</span></span><span style="display:flex;"><span>      v1 <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>;
+</span></span><span style="display:flex;"><span>      v2 <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>;
+</span></span><span style="display:flex;"><span>      <span style="color:#66d9ef">while</span> ( <span style="color:#ae81ff">1</span> )
+</span></span><span style="display:flex;"><span>      {
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e">// Decrypt target filename/subpath using XOR key from table
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>        <span style="color:#a6e22e">decipher_xor</span>(word_402960[v2 <span style="color:#f92672">/</span> <span style="color:#ae81ff">2</span>], (<span style="color:#66d9ef">int</span>)v4);
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e">// Resolve system folder by CSIDL, append decrypted name, and compare with current path (MEMORY[0x580A60])
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>        <span style="color:#66d9ef">if</span> ( <span style="color:#f92672">!</span><span style="color:#a6e22e">SHGetFolderPathW</span>(<span style="color:#ae81ff">0</span>, dword_402968[v2 <span style="color:#f92672">/</span> <span style="color:#ae81ff">4</span>], <span style="color:#ae81ff">0</span>, <span style="color:#ae81ff">0</span>, pszPath)
+</span></span><span style="display:flex;"><span>          <span style="color:#f92672">&amp;&amp;</span> (<span style="color:#66d9ef">unsigned</span> <span style="color:#66d9ef">__int8</span>)<span style="color:#a6e22e">PathNameCombineWrapper</span>(pszPath, pszPath)
+</span></span><span style="display:flex;"><span>          <span style="color:#f92672">&amp;&amp;</span> <span style="color:#f92672">!</span><span style="color:#a6e22e">lstrcmpiW</span>(pszPath, MEMORY[<span style="color:#ae81ff">0x580A60</span>]) )
+</span></span><span style="display:flex;"><span>        {
+</span></span><span style="display:flex;"><span>          <span style="color:#66d9ef">break</span>;
+</span></span><span style="display:flex;"><span>        }
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e">// Advance to next 12-byte entry (7 entries total: 0x54 / 12)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>        v2 <span style="color:#f92672">+=</span> <span style="color:#ae81ff">12</span>;
+</span></span><span style="display:flex;"><span>        <span style="color:#f92672">++</span>v1;
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">if</span> ( v2 <span style="color:#f92672">&gt;=</span> <span style="color:#ae81ff">0x54</span> )
+</span></span><span style="display:flex;"><span>          <span style="color:#66d9ef">return</span> <span style="color:#ae81ff">1</span>;
+</span></span><span style="display:flex;"><span>      }
+</span></span><span style="display:flex;"><span>      <span style="color:#75715e">// Match found: apply corresponding bitmask flag to global state
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>      MEMORY[<span style="color:#ae81ff">0x580A00</span>] <span style="color:#f92672">|=</span> dword_402964[<span style="color:#ae81ff">3</span> <span style="color:#f92672">*</span> v1];
+</span></span><span style="display:flex;"><span>    }
+</span></span><span style="display:flex;"><span>  }
+</span></span><span style="display:flex;"><span>  <span style="color:#75715e">// Fallback: if bit 0 of global state is already set, apply default flags (0x1E0)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  <span style="color:#66d9ef">else</span> <span style="color:#66d9ef">if</span> ( (MEMORY[<span style="color:#ae81ff">0x580A00</span>] <span style="color:#f92672">&amp;</span> <span style="color:#ae81ff">1</span>) <span style="color:#f92672">!=</span> <span style="color:#ae81ff">0</span> )
+</span></span><span style="display:flex;"><span>  {
+</span></span><span style="display:flex;"><span>    MEMORY[<span style="color:#ae81ff">0x580A00</span>] <span style="color:#f92672">|=</span> <span style="color:#ae81ff">0x1E0u</span>;
+</span></span><span style="display:flex;"><span>  }
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">return</span> <span style="color:#ae81ff">1</span>;
+</span></span><span style="display:flex;"><span>}
+</span></span></code></pre></div><p>If either check fails, the function returns <strong>0</strong> and the malware stops.</p>
+<h3 id="6-c2-configuration--bot-guid">6. C2 Configuration &amp; Bot GUID</h3>
+<p>Once the environment checks pass, the malware calls  some routine. Inside this routine, a bitwise XOR operation is used to decode the obfuscated configuration strings. By setting a breakpoint right after this call and inspecting the memory dump at <strong>0x0019FE54</strong>, we can see the Tor C2 URL emerge in plaintext from the seemingly random bytes: <strong>kdsk3afdiolpgejs.onion/sphinx/config.bin</strong></p>
+<p><img src="/Untitled.webp" alt="">
+<em>Figure 5. Decrypted string</em></p>
+<p>Afterwards, <strong><strong>generate_obfuscated_guid</strong></strong> is called to compute a unique bot identifier (GUID) based on the system&rsquo;s SID hash and host parameters. Specifically, the routine begins by copying a 16-byte static base template (<strong>a2</strong>) into a local <strong>GUID</strong> structure and applies a two-stage XOR obfuscation: the first 8 bytes (<strong>Data1</strong>, <strong>Data2</strong>, and <strong>Data3</strong>) are XORed with a 32-bit value passed via the <strong>EAX</strong> register (representing the SID hash), while the remaining 8 bytes (<strong>Data4</strong>) are iteratively XORed against a 4-byte host parameter passed on the stack (<strong>a3</strong>). Next, if an optional RC4 state pointer (<strong>a4</strong>) is provided, the function copies a 258-byte RC4 context (<strong>0x102</strong> bytes) and encrypts the entire 16-byte <strong>GUID</strong> buffer in place. Finally, depending on the <strong>a5</strong> flag, it prepends a Windows object namespace prefix (*<em>Local*</em> or **Global**) before calling <strong>StringFromGUID2</strong> to serialize the resulting bytes into a standard <strong>{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}</strong> wide-character string.</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#a6e22e">decrypt_c2_strings</span>(<span style="color:#f92672">&amp;</span>WSAData);
+</span></span><span style="display:flex;"><span><span style="color:#a6e22e">generate_obfuscated_guid</span>(
+</span></span><span style="display:flex;"><span>    (LPOLESTR)<span style="color:#ae81ff">0x580E72</span>,
+</span></span><span style="display:flex;"><span>    (<span style="color:#66d9ef">const</span> <span style="color:#66d9ef">void</span> <span style="color:#f92672">*</span>)<span style="color:#ae81ff">0x580C7C</span>,
+</span></span><span style="display:flex;"><span>    MEMORY[<span style="color:#ae81ff">0x580A0C</span>],  <span style="color:#75715e">// SID hash
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#f92672">&amp;</span>WSAData.szDescription[<span style="color:#ae81ff">64</span>],
+</span></span><span style="display:flex;"><span>    <span style="color:#ae81ff">0</span>);
+</span></span></code></pre></div><h3 id="7-thread-launch">7. Thread Launch</h3>
+<p>Finally, it calls <strong>module_init()</strong> (if flag <strong>a1 &amp; 2</strong> is set) and spawns the main worker thread:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#a6e22e">CreateThreadWrapper</span>(<span style="color:#ae81ff">0</span>, StartAddress, <span style="color:#ae81ff">0</span>);
+</span></span><span style="display:flex;"><span><span style="color:#66d9ef">return</span> <span style="color:#ae81ff">1</span>;
+</span></span></code></pre></div></div>
 </article>
 
 
