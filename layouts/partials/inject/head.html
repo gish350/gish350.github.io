@@ -172,8 +172,8 @@
       4px 4px 0px rgba(0, 0, 0, 0.4) !important;
     image-rendering: pixelated !important;
   }
-
- 
+  
+  
   .post-content a, article p a, article li a, main p a, main li a {
     color: #0000ee !important;
     text-decoration: underline !important;
@@ -272,7 +272,15 @@
     color: #ff0000 !important;
   }
 
- 
+a span {
+    font-size: 0 !important;
+}
+
+a span::before {
+    content: " »";
+    font-size: 14px !important;
+    font-family: inherit !important;
+}
 
 
 </style>

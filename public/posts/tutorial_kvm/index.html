@@ -213,8 +213,8 @@
       4px 4px 0px rgba(0, 0, 0, 0.4) !important;
     image-rendering: pixelated !important;
   }
-
- 
+  
+  
   .post-content a, article p a, article li a, main p a, main li a {
     color: #0000ee !important;
     text-decoration: underline !important;
@@ -313,7 +313,15 @@
     color: #ff0000 !important;
   }
 
- 
+a span {
+    font-size: 0 !important;
+}
+
+a span::before {
+    content: " »";
+    font-size: 14px !important;
+    font-family: inherit !important;
+}
 
 
 </style>
@@ -321,8 +329,7 @@
 
     
     
-        <meta name="description" content="на настройка лаборатории для исследования вредоносного ПО с использованием KVM. Так же, как и VirtualBox или VMWare, KVM через Spice предлагает гостевые дополнения, позволяющие переносить образцы ПО с хост-компьютера на виртуальные машины. В отличие от VirtualBox или VMWare, KVM позволяет модифицировать код QEMU, что в свою очередь позволяет создавать более скрытные машины для запуска вредоносного ПО.
-Сетевая инфраструктура Возможность обеспечения виртуальной машины для анализа с доступом в интернет является важной составляющей полноценного анализа, поскольку многие современные вредоносные программы используют интернет-соединение для различных целей." />
+        <meta name="description" content="азана настройка лаборатории для исследования вредоносного ПО с использованием KVM. Так же, как и VirtualBox или VMWare, KVM через Spice предлагает гостевые дополнения, позволяющие переносить образцы ПО с хост-компьютера на виртуальные машины. В отличие от VirtualBox или VMWare, KVM позволяет модифицировать код QEMU, что в свою очередь позволяет создавать более скрытные машины для запуска вредоносного ПО.&lt;/p&gt;" />
     
 
 <meta property="og:site_name"
@@ -343,7 +350,7 @@
     <meta property="og:image"
         content="http://localhost:1313/smile.png" />
     
-        <meta property="og:description" content="В этой статье показана настройка лаборатории для исследования вредоносного ПО с использованием KVM. Так же, как и VirtualBox или VMWare, KVM через Spice предлаг" />
+        <meta property="og:description" content="&lt;p&gt;В этой статье показана настройка лаборатории для исследования вредоносного ПО с использованием KVM. Так же, как и VirtualBox или VMWare, KVM через Spice пред" />
     
 
 <meta name="twitter:card" content="summary_large_image" />
@@ -360,7 +367,7 @@
     <meta name="twitter:image"
         content="http://localhost:1313/smile.png" />
     
-        <meta name="twitter:description" content="В этой статье показана настройка лаборатории для исследования вредоносного ПО с использованием KVM. Так же, как и VirtualBox или VMWare, KVM через Spice предлаг" />
+        <meta name="twitter:description" content="&lt;p&gt;В этой статье показана настройка лаборатории для исследования вредоносного ПО с использованием KVM. Так же, как и VirtualBox или VMWare, KVM через Spice пред" />
     
 
 <link rel="manifest" href="/manifest/index.json" />

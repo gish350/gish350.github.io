@@ -31,7 +31,7 @@
         const continueReadingStr = '{{ i18n "continueReading" | safeJS }}'
         const summ = `<div class="articlePreview">
             <p>${article.summary}</p>
-            <p><a href="${article.link}">${continueReadingStr} </a></p>
+            <p><a href="${article.link}">${continueReadingStr} »</a></p>
         </div>`
         {{ else }}
         const summ = ''

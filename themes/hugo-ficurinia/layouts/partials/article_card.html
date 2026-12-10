@@ -4,7 +4,9 @@
             <a href="{{ .Permalink }}">{{ .Title }}</a>
         </h2>
         <p class="date">
-            <span title='{{ i18n "date" }}'> </span>
+            <span title='{{ i18n "date" }}' style="color: #000080;">&#9642; </span>
+
+
             {{- partial "date.html" .Date -}}
             {{ if and (site.Params.tagsInArticlePreview | default true) .Params.tags }}
                 | <!-- Pipe character as visual separator between date and tags-->
@@ -34,7 +36,8 @@
                         {{.Summary }}
                     {{ end }}
                 </p>
-                <p><a href="{{ .Permalink }}">{{ i18n "continueReading" }} </a></p>
+                <p><a href="{{ .Permalink }}">{{ i18n "continueReading" }} <span style="color: #000080;">&raquo;</span></a></p>
+
             </div>
         {{ end }}
     </div>
