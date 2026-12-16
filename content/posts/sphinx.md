@@ -210,7 +210,7 @@ No plaintext API names in the IAT.
 
 ##### 2. Resolving Native APIs
 
-After imports are resolved, it loads `ntdll.dll` (via a xor-decrypted string) and resolves a set of native APIs:
+After imports are resolved, it loads **ntdll.dll** (via a xor-decrypted string) and resolves a set of native APIs:
 
 ```c
 MEMORY[0x580A1C] = GetModuleHandleW(ModuleName); // ntdll.dll
@@ -393,9 +393,131 @@ generate_obfuscated_guid(
 
 ##### 7. Thread Launch
 
-Finally, it calls **module_init()** (if flag **a1 & 2** is set) and spawns the main worker thread:
+Finally, it spawns thread for anonymous data transferring:
 
 ```c
-CreateThreadWrapper(0, StartAddress, 0);
-return 1;
+LPVOID __stdcall sub_4198F5(SIZE_T dwStackSize, LPTHREAD_START_ROUTINE lpStartAddress, LPVOID lpParameter)
+{
+  HANDLE Thread; // eax
+
+  Thread = CreateThread(0, dwStackSize, lpStartAddress, lpParameter, 0, (LPDWORD)&lpParameter);
+  if ( !Thread )
+    return 0;
+  CloseHandle(Thread);
+  return lpParameter;
+}
 ```
+
+### Spawning the Anonymity Stack
+
+Right after initialization routine finishes setting up the environment, it spawns a background thread. Its sole purpose is to deploy and monitor the **Tor + Polipo** proxy pair using **Process Hollowing**, turning the infected host into a self-contained **.onion** client.
+#### 1. Checking for an Active Proxy Instance
+
+Before unpacking anything, the thread scans running processes to see if the HTTP-to-SOCKS bridge (**Polipo**) is already active:
+
+```c
+HANDLE FindTorProcessId()
+{
+  HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  // ... iterate processes via Process32FirstW / Process32NextW
+  // Read target PEB command line via sub_419A94(pe.th32ProcessID)
+  if ( StrStrW(cmdLine, L"socksParentProxy") )
+      return (HANDLE)pe.th32ProcessID;
+  // ...
+}
+```
+
+- It takes a system-wide process snapshot, reads each process's command line from its PEB, and searches for the substring ****socksParentProxy****.
+- If a matching PID is found (**eax != -1**), the thread skips deployment and jumps straight to cleanup (**loc_4121BB**).
+
+#### 2. Resolving the Host Container (**explorer.exe**)
+
+To blend into normal system activity, the malware hosts both Tor and Polipo inside legitimate 32-bit **explorer.exe** processes:
+
+```c
+void BuildAndStoreExplorerPath()
+{
+  WCHAR Buffer[260];
+  if ( GetWindowsDirectoryW(Buffer, 0x104u) )
+  {
+    const WCHAR *target = isWOW64() ? L"SysWOW64\\explorer.exe" : L"explorer.exe";
+    PathNameCombineWrapper(target, Buffer, Buffer);
+    // Copy final path to dynamically allocated memory
+  }
+}
+```
+
+- **Architecture matching:** Because the Zbot payload is a 32-bit binary, **isWOW64()** ensures it selects ****C:\Windows\SysWOW64\explorer.exe**** on 64-bit systems so the hollowed container matches the payload's bitness.
+#### 3. Double Process Hollowing (Tor & Polipo)
+
+With the container path ready in **ebx**, the thread invokes  **RunPE_ProcessHollowing**** routine twice in a row:
+
+![](/6.webp)
+*Figure 6. Decrypted string*
+
+Inside **RunPE_ProcessHollowing**, the loader follows the standard RunPE sequence:
+
+1. Validates the ****MZ**** (**0x5A4D**) and ****PE**** (**0x4550**) headers of the unpacked payload buffer.
+2. Launches **explorer.exe** with **CreateProcessW** using **CREATE_SUSPENDED | CREATE_NO_WINDOW** (**0x8000004**).
+3. Reads the target thread's **CONTEXT** (**CONTEXT_FULL** / **0x10007**), fetches the original **ImageBase** from ****PEB + 0x8**** (**Ebx + 8**), and unmaps it via dynamically resolved ****NtUnmapViewOfSection**** (**MEMORY[0x580A38]**).
+4. Allocates **PAGE_EXECUTE_READWRITE** (**0x40**) memory at the payload's preferred **ImageBase**, copies PE headers and sections, updates **Eax** (**AddressOfEntryPoint**) and **PEB.ImageBaseAddress**, and calls ****ResumeThread****.
+
+#### Watching Loop (WaitForSingleObject)
+
+Once both hollowed processes are running, the thread enters a blocking synchronization loop:
+
+```asm
+loc_412187:
+    push    0FFFFFFFFh              ; INFINITE
+    push    ebp                     ; hTorProcess
+    call    esi                     ; WaitForSingleObject
+    cmp     eax, edi                ; edi = 0x102 (WAIT_TIMEOUT)
+    jz      short loc_41219C
+    push    0FFFFFFFFh              ; INFINITE
+    push    dword ptr [esp+18h]     ; hPolipoProcess
+    call    esi                     ; WaitForSingleObject
+    cmp     eax, edi
+    jnz     short loc_4121A9
+loc_41219C:
+    push    3E8h                    ; 1000 ms
+    call    ds:Sleep
+    jmp     short loc_412187
+
+```
+
+- When inspecting this thread in a debugger, execution appears stuck with a ****running**** state—this is expected behavior, as the thread sleeps inside **WaitForSingleObject** waiting for both **Tor** and **Polipo** to exit before closing their handles (**sub_41B881**) and freeing the path buffer.
+
+### Main Thread Execution & IPC Dispatcher
+
+While the background thread keeps Tor and Polipo alive, the primary thread returns from **init_routine(0)** back to **start()**:
+
+![](/7.webp)
+*Figure 7. Dispatch routine*
+
+
+1. Command-Line Argument Parsing (**start**)
+
+The main routine suppresses Windows error dialogs (**SetErrorMode(0x8007)**) and parses CLI flags via **CommandLineToArgvW**:
+
+| Flag       | Effect                                                          |
+| ---------- | --------------------------------------------------------------- |
+| ****-f**** | Sets force flag (**v7 = 1**)                                    |
+| ****-i**** | Enters installation routine (**sub_41466A**)                    |
+| ****-n**** | Clears default execution flag (**v8 = 0**)                      |
+| ****-v**** | Runs secondary execution path (**sub_4165F0** / **sub_40B8DA**) |
+
+When launched without arguments by the NSIS parent process, execution falls through to the core dispatcher ****sub_414858(0, 1)**** (**ipc_rputine**), and finally locks the host process alive indefinitely via ****Sleep(0xFFFFFFFF)****.
+
+2. Command Dispatch & **GetFileAttributesExW** Hook Check (**sub_414858**)
+
+![](/8.webp)
+*Figure 8. Inter-process communication*
+
+Routine reads an IPC command code from the shared channel and branches into two primary handlers:
+
+- **Command **486** (**0x1E6**) — Persistence & Session Reset:**
+    - Enforces single-instance execution using a generated GUID mutex (**generate_guid(848302384, ...)** + **CloseHandleIfAlreadyExists**, which closes the handle and returns **0** if **GetLastError() == 183** / **ERROR_ALREADY_EXISTS**).
+- **Command **12** (**0x0C**) - Else If — Hook Detection & Payload Execution:**
+    - Checks for a synchronization mutex (**422999041**). If present, it polls the first byte of ****GetFileAttributesExW**** in its own memory (**ReadProcessMemory((HANDLE)-1, ...)**) every 500 ms until it equals ****0xE9**** (**-23** signed) — the x86 opcode for a relative ****JMP****, confirming an inline API hook has been installed.
+    - **Hooked path:** Calls **GetFileAttributesExW** with magic level ****2029085536**** (**0x78F25AE0**) and the bot's GUID string (**0x580E72**) to communicate directly with the hooked handler.
+    - **Unhooked path:** Decrypts an in-memory shellcode stage with **PAGE_EXECUTE_READWRITE** permissions (**decrypt_and_give_it_erw**), executes it (**go_toDecryptedCode**) to prepare launch arguments, spawns the next child process, and waits on ****WaitForMultipleObjects**** for either process exit or the synchronization event.

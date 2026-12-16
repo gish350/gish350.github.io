@@ -245,10 +245,14 @@
   
  
 
-  .post-content h3, article h3 {
+  .post-content h4,
+.post-content h5,
+.post-content h6,
+article h4,
+article h5,
+article h6 {
     font-size: 1.2em !important;
-  }
-
+}
 
 
 
@@ -522,6 +526,15 @@ a span::before {
                 </li>
               </ul>
             </li>
+            <li><a href="#spawning-the-anonymity-stack">Spawning the Anonymity Stack</a>
+              <ul>
+                <li><a href="#1-checking-for-an-active-proxy-instance">1. Checking for an Active Proxy Instance</a></li>
+                <li><a href="#2-resolving-the-host-container-explorerexe">2. Resolving the Host Container (<strong>explorer.exe</strong>)</a></li>
+                <li><a href="#3-double-process-hollowing-tor--polipo">3. Double Process Hollowing (Tor &amp; Polipo)</a></li>
+                <li><a href="#watching-loop-waitforsingleobject">Watching Loop (WaitForSingleObject)</a></li>
+              </ul>
+            </li>
+            <li><a href="#main-thread-execution--ipc-dispatcher">Main Thread Execution &amp; IPC Dispatcher</a></li>
           </ul>
         </li>
       </ul>
@@ -685,7 +698,7 @@ a span::before {
 </span></span><span style="display:flex;"><span><span style="color:#75715e">// ... walk IAT, call v15 (LoadLibraryA) and v14 (GetProcAddress) for each entry
 </span></span></span></code></pre></div><p>No plaintext API names in the IAT.</p>
 <h5 id="2-resolving-native-apis">2. Resolving Native APIs</h5>
-<p>After imports are resolved, it loads <code>ntdll.dll</code> (via a xor-decrypted string) and resolves a set of native APIs:</p>
+<p>After imports are resolved, it loads <strong>ntdll.dll</strong> (via a xor-decrypted string) and resolves a set of native APIs:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A1C</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetModuleHandleW</span>(ModuleName); <span style="color:#75715e">// ntdll.dll
 </span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>MEMORY[<span style="color:#ae81ff">0x580A20</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtcreatethread);
 </span></span><span style="display:flex;"><span>MEMORY[<span style="color:#ae81ff">0x580A24</span>] <span style="color:#f92672">=</span> <span style="color:#a6e22e">GetProcAddress</span>(..., aNtcreateuserpr);
@@ -839,10 +852,135 @@ a span::before {
 </span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#f92672">&amp;</span>WSAData.szDescription[<span style="color:#ae81ff">64</span>],
 </span></span><span style="display:flex;"><span>    <span style="color:#ae81ff">0</span>);
 </span></span></code></pre></div><h5 id="7-thread-launch">7. Thread Launch</h5>
-<p>Finally, it calls <strong>module_init()</strong> (if flag <strong>a1 &amp; 2</strong> is set) and spawns the main worker thread:</p>
-<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#a6e22e">CreateThreadWrapper</span>(<span style="color:#ae81ff">0</span>, StartAddress, <span style="color:#ae81ff">0</span>);
-</span></span><span style="display:flex;"><span><span style="color:#66d9ef">return</span> <span style="color:#ae81ff">1</span>;
-</span></span></code></pre></div></div>
+<p>Finally, it spawns thread for anonymous data transferring:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>LPVOID <span style="color:#66d9ef">__stdcall</span> <span style="color:#a6e22e">sub_4198F5</span>(SIZE_T dwStackSize, LPTHREAD_START_ROUTINE lpStartAddress, LPVOID lpParameter)
+</span></span><span style="display:flex;"><span>{
+</span></span><span style="display:flex;"><span>  HANDLE Thread; <span style="color:#75715e">// eax
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>
+</span></span><span style="display:flex;"><span>  Thread <span style="color:#f92672">=</span> <span style="color:#a6e22e">CreateThread</span>(<span style="color:#ae81ff">0</span>, dwStackSize, lpStartAddress, lpParameter, <span style="color:#ae81ff">0</span>, (LPDWORD)<span style="color:#f92672">&amp;</span>lpParameter);
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">if</span> ( <span style="color:#f92672">!</span>Thread )
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">return</span> <span style="color:#ae81ff">0</span>;
+</span></span><span style="display:flex;"><span>  <span style="color:#a6e22e">CloseHandle</span>(Thread);
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">return</span> lpParameter;
+</span></span><span style="display:flex;"><span>}
+</span></span></code></pre></div><h3 id="spawning-the-anonymity-stack">Spawning the Anonymity Stack</h3>
+<p>Right after initialization routine finishes setting up the environment, it spawns a background thread. Its sole purpose is to deploy and monitor the <strong>Tor + Polipo</strong> proxy pair using <strong>Process Hollowing</strong>, turning the infected host into a self-contained <strong>.onion</strong> client.</p>
+<h4 id="1-checking-for-an-active-proxy-instance">1. Checking for an Active Proxy Instance</h4>
+<p>Before unpacking anything, the thread scans running processes to see if the HTTP-to-SOCKS bridge (<strong>Polipo</strong>) is already active:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>HANDLE <span style="color:#a6e22e">FindTorProcessId</span>()
+</span></span><span style="display:flex;"><span>{
+</span></span><span style="display:flex;"><span>  HANDLE hSnap <span style="color:#f92672">=</span> <span style="color:#a6e22e">CreateToolhelp32Snapshot</span>(TH32CS_SNAPPROCESS, <span style="color:#ae81ff">0</span>);
+</span></span><span style="display:flex;"><span>  <span style="color:#75715e">// ... iterate processes via Process32FirstW / Process32NextW
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  <span style="color:#75715e">// Read target PEB command line via sub_419A94(pe.th32ProcessID)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  <span style="color:#66d9ef">if</span> ( <span style="color:#a6e22e">StrStrW</span>(cmdLine, <span style="color:#e6db74">L</span><span style="color:#e6db74">&#34;socksParentProxy&#34;</span>) )
+</span></span><span style="display:flex;"><span>      <span style="color:#66d9ef">return</span> (HANDLE)pe.th32ProcessID;
+</span></span><span style="display:flex;"><span>  <span style="color:#75715e">// ...
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>}
+</span></span></code></pre></div><ul>
+<li>It takes a system-wide process snapshot, reads each process&rsquo;s command line from its PEB, and searches for the substring <strong><strong>socksParentProxy</strong></strong>.</li>
+<li>If a matching PID is found (<strong>eax != -1</strong>), the thread skips deployment and jumps straight to cleanup (<strong>loc_4121BB</strong>).</li>
+</ul>
+<h4 id="2-resolving-the-host-container-explorerexe">2. Resolving the Host Container (<strong>explorer.exe</strong>)</h4>
+<p>To blend into normal system activity, the malware hosts both Tor and Polipo inside legitimate 32-bit <strong>explorer.exe</strong> processes:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span><span style="color:#66d9ef">void</span> <span style="color:#a6e22e">BuildAndStoreExplorerPath</span>()
+</span></span><span style="display:flex;"><span>{
+</span></span><span style="display:flex;"><span>  WCHAR Buffer[<span style="color:#ae81ff">260</span>];
+</span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">if</span> ( <span style="color:#a6e22e">GetWindowsDirectoryW</span>(Buffer, <span style="color:#ae81ff">0x104u</span>) )
+</span></span><span style="display:flex;"><span>  {
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">const</span> WCHAR <span style="color:#f92672">*</span>target <span style="color:#f92672">=</span> <span style="color:#a6e22e">isWOW64</span>() <span style="color:#f92672">?</span> <span style="color:#e6db74">L</span><span style="color:#e6db74">&#34;SysWOW64</span><span style="color:#ae81ff">\\</span><span style="color:#e6db74">explorer.exe&#34;</span> <span style="color:#f92672">:</span> <span style="color:#e6db74">L</span><span style="color:#e6db74">&#34;explorer.exe&#34;</span>;
+</span></span><span style="display:flex;"><span>    <span style="color:#a6e22e">PathNameCombineWrapper</span>(target, Buffer, Buffer);
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e">// Copy final path to dynamically allocated memory
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>  }
+</span></span><span style="display:flex;"><span>}
+</span></span></code></pre></div><ul>
+<li><strong>Architecture matching:</strong> Because the Zbot payload is a 32-bit binary, <strong>isWOW64()</strong> ensures it selects <strong><strong>C:\Windows\SysWOW64\explorer.exe</strong></strong> on 64-bit systems so the hollowed container matches the payload&rsquo;s bitness.</li>
+</ul>
+<h4 id="3-double-process-hollowing-tor--polipo">3. Double Process Hollowing (Tor &amp; Polipo)</h4>
+<p>With the container path ready in <strong>ebx</strong>, the thread invokes  <strong>RunPE_ProcessHollowing</strong>** routine twice in a row:</p>
+<p><img src="/6.webp" alt="">
+<em>Figure 6. Decrypted string</em></p>
+<p>Inside <strong>RunPE_ProcessHollowing</strong>, the loader follows the standard RunPE sequence:</p>
+<ol>
+<li>Validates the <strong><strong>MZ</strong></strong> (<strong>0x5A4D</strong>) and <strong><strong>PE</strong></strong> (<strong>0x4550</strong>) headers of the unpacked payload buffer.</li>
+<li>Launches <strong>explorer.exe</strong> with <strong>CreateProcessW</strong> using <strong>CREATE_SUSPENDED | CREATE_NO_WINDOW</strong> (<strong>0x8000004</strong>).</li>
+<li>Reads the target thread&rsquo;s <strong>CONTEXT</strong> (<strong>CONTEXT_FULL</strong> / <strong>0x10007</strong>), fetches the original <strong>ImageBase</strong> from <strong><strong>PEB + 0x8</strong></strong> (<strong>Ebx + 8</strong>), and unmaps it via dynamically resolved <strong><strong>NtUnmapViewOfSection</strong></strong> (<strong>MEMORY[0x580A38]</strong>).</li>
+<li>Allocates <strong>PAGE_EXECUTE_READWRITE</strong> (<strong>0x40</strong>) memory at the payload&rsquo;s preferred <strong>ImageBase</strong>, copies PE headers and sections, updates <strong>Eax</strong> (<strong>AddressOfEntryPoint</strong>) and <strong>PEB.ImageBaseAddress</strong>, and calls <strong><strong>ResumeThread</strong></strong>.</li>
+</ol>
+<h4 id="watching-loop-waitforsingleobject">Watching Loop (WaitForSingleObject)</h4>
+<p>Once both hollowed processes are running, the thread enters a blocking synchronization loop:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-asm" data-lang="asm"><span style="display:flex;"><span>loc_412187:
+</span></span><span style="display:flex;"><span>    <span style="color:#a6e22e">push</span>    <span style="color:#ae81ff">0</span><span style="color:#66d9ef">FFFFFFFFh</span>              <span style="color:#75715e">; INFINITE
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">push</span>    <span style="color:#66d9ef">ebp</span>                     <span style="color:#75715e">; hTorProcess
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">call</span>    <span style="color:#66d9ef">esi</span>                     <span style="color:#75715e">; WaitForSingleObject
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">cmp</span>     <span style="color:#66d9ef">eax</span>, <span style="color:#66d9ef">edi</span>                <span style="color:#75715e">; edi = 0x102 (WAIT_TIMEOUT)
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">jz</span>      <span style="color:#66d9ef">short</span> <span style="color:#66d9ef">loc_41219C</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#a6e22e">push</span>    <span style="color:#ae81ff">0</span><span style="color:#66d9ef">FFFFFFFFh</span>              <span style="color:#75715e">; INFINITE
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">push</span>    <span style="color:#66d9ef">dword</span> <span style="color:#66d9ef">ptr</span> [<span style="color:#66d9ef">esp</span><span style="color:#960050;background-color:#1e0010">+</span><span style="color:#ae81ff">18</span><span style="color:#66d9ef">h</span>]     <span style="color:#75715e">; hPolipoProcess
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">call</span>    <span style="color:#66d9ef">esi</span>                     <span style="color:#75715e">; WaitForSingleObject
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">cmp</span>     <span style="color:#66d9ef">eax</span>, <span style="color:#66d9ef">edi</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#a6e22e">jnz</span>     <span style="color:#66d9ef">short</span> <span style="color:#66d9ef">loc_4121A9</span>
+</span></span><span style="display:flex;"><span>loc_41219C:
+</span></span><span style="display:flex;"><span>    <span style="color:#a6e22e">push</span>    <span style="color:#ae81ff">3</span><span style="color:#66d9ef">E8h</span>                    <span style="color:#75715e">; 1000 ms
+</span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">call</span>    <span style="color:#66d9ef">ds</span>:<span style="color:#66d9ef">Sleep</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#a6e22e">jmp</span>     <span style="color:#66d9ef">short</span> <span style="color:#66d9ef">loc_412187</span>
+</span></span></code></pre></div><ul>
+<li>When inspecting this thread in a debugger, execution appears stuck with a <strong><strong>running</strong></strong> state—this is expected behavior, as the thread sleeps inside <strong>WaitForSingleObject</strong> waiting for both <strong>Tor</strong> and <strong>Polipo</strong> to exit before closing their handles (<strong>sub_41B881</strong>) and freeing the path buffer.</li>
+</ul>
+<h3 id="main-thread-execution--ipc-dispatcher">Main Thread Execution &amp; IPC Dispatcher</h3>
+<p>While the background thread keeps Tor and Polipo alive, the primary thread returns from <strong>init_routine(0)</strong> back to <strong>start()</strong>:</p>
+<p><img src="/7.webp" alt="">
+<em>Figure 7. Dispatch routine</em></p>
+<ol>
+<li>Command-Line Argument Parsing (<strong>start</strong>)</li>
+</ol>
+<p>The main routine suppresses Windows error dialogs (<strong>SetErrorMode(0x8007)</strong>) and parses CLI flags via <strong>CommandLineToArgvW</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><strong>-f</strong></strong></td>
+<td>Sets force flag (<strong>v7 = 1</strong>)</td>
+</tr>
+<tr>
+<td><strong><strong>-i</strong></strong></td>
+<td>Enters installation routine (<strong>sub_41466A</strong>)</td>
+</tr>
+<tr>
+<td><strong><strong>-n</strong></strong></td>
+<td>Clears default execution flag (<strong>v8 = 0</strong>)</td>
+</tr>
+<tr>
+<td><strong><strong>-v</strong></strong></td>
+<td>Runs secondary execution path (<strong>sub_4165F0</strong> / <strong>sub_40B8DA</strong>)</td>
+</tr>
+</tbody>
+</table>
+<p>When launched without arguments by the NSIS parent process, execution falls through to the core dispatcher <strong><strong>sub_414858(0, 1)</strong></strong> (<strong>ipc_rputine</strong>), and finally locks the host process alive indefinitely via <strong><strong>Sleep(0xFFFFFFFF)</strong></strong>.</p>
+<ol start="2">
+<li>Command Dispatch &amp; <strong>GetFileAttributesExW</strong> Hook Check (<strong>sub_414858</strong>)</li>
+</ol>
+<p><img src="/8.webp" alt="">
+<em>Figure 8. Inter-process communication</em></p>
+<p>Routine reads an IPC command code from the shared channel and branches into two primary handlers:</p>
+<ul>
+<li><strong>Command <strong>486</strong> (<strong>0x1E6</strong>) — Persistence &amp; Session Reset:</strong>
+<ul>
+<li>Enforces single-instance execution using a generated GUID mutex (<strong>generate_guid(848302384, &hellip;)</strong> + <strong>CloseHandleIfAlreadyExists</strong>, which closes the handle and returns <strong>0</strong> if <strong>GetLastError() == 183</strong> / <strong>ERROR_ALREADY_EXISTS</strong>).</li>
+</ul>
+</li>
+<li><strong>Command <strong>12</strong> (<strong>0x0C</strong>) - Else If — Hook Detection &amp; Payload Execution:</strong>
+<ul>
+<li>Checks for a synchronization mutex (<strong>422999041</strong>). If present, it polls the first byte of <strong><strong>GetFileAttributesExW</strong></strong> in its own memory (<strong>ReadProcessMemory((HANDLE)-1, &hellip;)</strong>) every 500 ms until it equals <strong><strong>0xE9</strong></strong> (<strong>-23</strong> signed) — the x86 opcode for a relative <strong><strong>JMP</strong></strong>, confirming an inline API hook has been installed.</li>
+<li><strong>Hooked path:</strong> Calls <strong>GetFileAttributesExW</strong> with magic level <strong><strong>2029085536</strong></strong> (<strong>0x78F25AE0</strong>) and the bot&rsquo;s GUID string (<strong>0x580E72</strong>) to communicate directly with the hooked handler.</li>
+<li><strong>Unhooked path:</strong> Decrypts an in-memory shellcode stage with <strong>PAGE_EXECUTE_READWRITE</strong> permissions (<strong>decrypt_and_give_it_erw</strong>), executes it (<strong>go_toDecryptedCode</strong>) to prepare launch arguments, spawns the next child process, and waits on <strong><strong>WaitForMultipleObjects</strong></strong> for either process exit or the synchronization event.</li>
+</ul>
+</li>
+</ul></div>
 </article>
 
 
