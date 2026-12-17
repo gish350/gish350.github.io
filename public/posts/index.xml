@@ -332,7 +332,7 @@
 </span></span><span style="display:flex;"><span>  <span style="color:#66d9ef">return</span> lpParameter;
 </span></span><span style="display:flex;"><span>}
 </span></span></code></pre></div><h3 id="spawning-the-anonymity-stack">Spawning the Anonymity Stack</h3>
-<p>Right after <strong>sub_413BDB</strong> (<strong>init_routine</strong>) finishes setting up the environment, it spawns a background thread starting at <strong><strong>0x00412116</strong></strong>. Its sole purpose is to deploy and monitor the <strong>Tor + Polipo</strong> proxy pair using <strong>Process Hollowing</strong>, turning the infected host into a self-contained <strong>.onion</strong> client.</p>
+<p>Right after initialization routine finishes setting up the environment, it spawns a background thread. Its sole purpose is to deploy and monitor the <strong>Tor + Polipo</strong> proxy pair using <strong>Process Hollowing</strong>, turning the infected host into a self-contained <strong>.onion</strong> client.</p>
 <h4 id="1-checking-for-an-active-proxy-instance">1. Checking for an Active Proxy Instance</h4>
 <p>Before unpacking anything, the thread scans running processes to see if the HTTP-to-SOCKS bridge (<strong>Polipo</strong>) is already active:</p>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-c" data-lang="c"><span style="display:flex;"><span>HANDLE <span style="color:#a6e22e">FindTorProcessId</span>()
@@ -364,12 +364,12 @@
 <li><strong>Architecture matching:</strong> Because the Zbot payload is a 32-bit binary, <strong>isWOW64()</strong> ensures it selects <strong><strong>C:\Windows\SysWOW64\explorer.exe</strong></strong> on 64-bit systems so the hollowed container matches the payload&rsquo;s bitness.</li>
 </ul>
 <h4 id="3-double-process-hollowing-tor--polipo">3. Double Process Hollowing (Tor &amp; Polipo)</h4>
-<p>With the container path ready in <strong>ebx</strong>, the thread invokes <strong><strong>sub_411F4B</strong> (<strong>RunPE_ProcessHollowing</strong>)</strong> twice in a row:</p>
+<p>With the container path ready in <strong>ebx</strong>, the thread invokes  <strong>RunPE_ProcessHollowing</strong>** routine twice in a row:</p>
 <p><img src="/6.webp" alt="">
 <em>Figure 6. Decrypted string</em></p>
 <p>Inside <strong>RunPE_ProcessHollowing</strong>, the loader follows the standard RunPE sequence:</p>
 <ol>
-<li>Validates the <strong><strong>MZ</strong></strong> (<strong>0x5A4D</strong>) and <strong><strong>PE\0\0</strong></strong> (<strong>0x4550</strong>) headers of the unpacked payload buffer.</li>
+<li>Validates the <strong><strong>MZ</strong></strong> (<strong>0x5A4D</strong>) and <strong><strong>PE</strong></strong> (<strong>0x4550</strong>) headers of the unpacked payload buffer.</li>
 <li>Launches <strong>explorer.exe</strong> with <strong>CreateProcessW</strong> using <strong>CREATE_SUSPENDED | CREATE_NO_WINDOW</strong> (<strong>0x8000004</strong>).</li>
 <li>Reads the target thread&rsquo;s <strong>CONTEXT</strong> (<strong>CONTEXT_FULL</strong> / <strong>0x10007</strong>), fetches the original <strong>ImageBase</strong> from <strong><strong>PEB + 0x8</strong></strong> (<strong>Ebx + 8</strong>), and unmaps it via dynamically resolved <strong><strong>NtUnmapViewOfSection</strong></strong> (<strong>MEMORY[0x580A38]</strong>).</li>
 <li>Allocates <strong>PAGE_EXECUTE_READWRITE</strong> (<strong>0x40</strong>) memory at the payload&rsquo;s preferred <strong>ImageBase</strong>, copies PE headers and sections, updates <strong>Eax</strong> (<strong>AddressOfEntryPoint</strong>) and <strong>PEB.ImageBaseAddress</strong>, and calls <strong><strong>ResumeThread</strong></strong>.</li>
@@ -392,10 +392,12 @@
 </span></span></span><span style="display:flex;"><span><span style="color:#75715e"></span>    <span style="color:#a6e22e">call</span>    <span style="color:#66d9ef">ds</span>:<span style="color:#66d9ef">Sleep</span>
 </span></span><span style="display:flex;"><span>    <span style="color:#a6e22e">jmp</span>     <span style="color:#66d9ef">short</span> <span style="color:#66d9ef">loc_412187</span>
 </span></span></code></pre></div><ul>
-<li>When inspecting this thread in a debugger, execution appears &ldquo;stuck&rdquo; at <strong>0041218A</strong> with a <strong><strong>running</strong></strong> state—this is expected behavior, as the thread sleeps inside <strong>WaitForSingleObject</strong> waiting for both <strong>Tor</strong> and <strong>Polipo</strong> to exit before closing their handles (<strong>sub_41B881</strong>) and freeing the path buffer (<strong>loc_4121A9</strong>).</li>
+<li>When inspecting this thread in a debugger, execution appears stuck with a <strong><strong>running</strong></strong> state—this is expected behavior, as the thread sleeps inside <strong>WaitForSingleObject</strong> waiting for both <strong>Tor</strong> and <strong>Polipo</strong> to exit before closing their handles (<strong>sub_41B881</strong>) and freeing the path buffer.</li>
 </ul>
 <h3 id="main-thread-execution--ipc-dispatcher">Main Thread Execution &amp; IPC Dispatcher</h3>
 <p>While the background thread keeps Tor and Polipo alive, the primary thread returns from <strong>init_routine(0)</strong> back to <strong>start()</strong>:</p>
+<p><img src="/7.webp" alt="">
+<em>Figure 7. Dispatch routine</em></p>
 <ol>
 <li>Command-Line Argument Parsing (<strong>start</strong>)</li>
 </ol>
@@ -430,19 +432,20 @@
 <ol start="2">
 <li>Command Dispatch &amp; <strong>GetFileAttributesExW</strong> Hook Check (<strong>sub_414858</strong>)</li>
 </ol>
-<p><strong>sub_414858</strong> reads an IPC command code from the shared channel (<strong>MEMORY[0x580A60]</strong>) and branches into two primary handlers:</p>
+<p><img src="/8.webp" alt="">
+<em>Figure 8. Inter-process communication</em></p>
+<p>Routine reads an IPC command code from the shared channel and branches into two primary handlers:</p>
 <ul>
 <li><strong>Command <strong>486</strong> (<strong>0x1E6</strong>) — Persistence &amp; Session Reset:</strong>
 <ul>
 <li>Enforces single-instance execution using a generated GUID mutex (<strong>generate_guid(848302384, &hellip;)</strong> + <strong>CloseHandleIfAlreadyExists</strong>, which closes the handle and returns <strong>0</strong> if <strong>GetLastError() == 183</strong> / <strong>ERROR_ALREADY_EXISTS</strong>).</li>
-<li>Applies configuration updates (<strong>sub_413253</strong>), forces a user logoff via <strong><strong>ExitWindowsEx(0x14, 0x80000000)</strong></strong> if bit <strong>0x10</strong> is set in <strong>MEMORY[0x580A00]</strong>, and signals completion through a named event (<strong>generate_guid(440619839, &hellip;)</strong>).</li>
 </ul>
 </li>
-<li><strong>Command <strong>12</strong> (<strong>0x0C</strong>) — Hook Detection &amp; Payload Execution:</strong>
+<li><strong>Command <strong>12</strong> (<strong>0x0C</strong>) - Else If — Hook Detection &amp; Payload Execution:</strong>
 <ul>
 <li>Checks for a synchronization mutex (<strong>422999041</strong>). If present, it polls the first byte of <strong><strong>GetFileAttributesExW</strong></strong> in its own memory (<strong>ReadProcessMemory((HANDLE)-1, &hellip;)</strong>) every 500 ms until it equals <strong><strong>0xE9</strong></strong> (<strong>-23</strong> signed) — the x86 opcode for a relative <strong><strong>JMP</strong></strong>, confirming an inline API hook has been installed.</li>
 <li><strong>Hooked path:</strong> Calls <strong>GetFileAttributesExW</strong> with magic level <strong><strong>2029085536</strong></strong> (<strong>0x78F25AE0</strong>) and the bot&rsquo;s GUID string (<strong>0x580E72</strong>) to communicate directly with the hooked handler.</li>
-<li><strong>Unhooked path:</strong> Decrypts an in-memory shellcode stage with <strong>PAGE_EXECUTE_READWRITE</strong> permissions (<strong>decrypt_some_code_and_give_it_erw</strong>), executes it (<strong>go_toDecryptedCode</strong>) to prepare launch arguments, spawns the next child process via <strong><strong>sub_419787</strong></strong>, and waits on <strong><strong>WaitForMultipleObjects</strong></strong> for either process exit or the <strong>440619839</strong> synchronization event.</li>
+<li><strong>Unhooked path:</strong> Decrypts an in-memory shellcode stage with <strong>PAGE_EXECUTE_READWRITE</strong> permissions (<strong>decrypt_and_give_it_erw</strong>), executes it (<strong>go_toDecryptedCode</strong>) to prepare launch arguments, spawns the next child process, and waits on <strong><strong>WaitForMultipleObjects</strong></strong> for either process exit or the synchronization event.</li>
 </ul>
 </li>
 </ul>]]></description>
@@ -1221,18 +1224,6 @@
 </ol>
 <div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-bash" data-lang="bash"><span style="display:flex;"><span>sudo mitmhttp -i &lt;analysis-network-interface&gt; --disable
 </span></span></code></pre></div>]]></description>
-      
-    </item>
-    
-    
-    
-    <item>
-      <title></title>
-      <link>http://localhost:1313/posts/pasted/</link>
-      <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
-      
-      <guid>http://localhost:1313/posts/pasted/</guid>
-      <description><![CDATA[]]></description>
       
     </item>
     
