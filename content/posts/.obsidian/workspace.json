@@ -15,13 +15,29 @@
               "state": {
                 "file": "sphinx.md",
                 "mode": "source",
-                "source": false
+                "source": false,
+                "backlinks": null,
+                "propertiesDisplay": null,
+                "inlineTitle": null
               },
               "icon": "lucide-file",
               "title": "sphinx"
             }
+          },
+          {
+            "id": "0e6edd98ba1d0faf",
+            "type": "leaf",
+            "state": {
+              "type": "release-notes",
+              "state": {
+                "currentVersion": "1.16.2"
+              },
+              "icon": "lucide-book-up",
+              "title": "Release Notes 1.16.2"
+            }
           }
-        ]
+        ],
+        "currentTab": 1
       }
     ],
     "direction": "vertical"
@@ -188,7 +204,7 @@
       "bases:Create new base": false
     }
   },
-  "active": "836dd868a26fce7f",
+  "active": "0e6edd98ba1d0faf",
   "lastOpenFiles": [
     "Pasted image 20261215155954.png",
     "sphinx.md",
